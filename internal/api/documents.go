@@ -69,7 +69,9 @@ func (s *Server) uploadDocument(req *request) (any, error) {
 type written struct{}
 
 // downloadDocument hands back a document the caller may read: one whose
-// digest a proposal they can see names in its evidence. The register keeps
+// digest a proposal they decide, are party to or (when the pack says so)
+// read the record of names in its evidence. Any other answers as an
+// unknown document does. The register keeps
 // no file name or type, so the type is detected and the name is the
 // evidence's own (dedication_instrument.pdf, for instance).
 func (s *Server) downloadDocument(req *request) (any, error) {
@@ -81,8 +83,11 @@ func (s *Server) downloadDocument(req *request) (any, error) {
 	if taskID == "" {
 		return nil, errors.New("name the proposal the document belongs to")
 	}
-	task, err := req.reg.Task(req.p, taskID)
+	task, err := req.reg.EvidenceTask(req.p, taskID)
 	if err != nil {
+		if strings.HasPrefix(err.Error(), "no proposal") {
+			return nil, fmt.Errorf("no document %s in proposal %s", digest, taskID)
+		}
 		return nil, err
 	}
 	name := ""

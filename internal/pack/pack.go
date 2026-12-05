@@ -47,6 +47,9 @@ type Pack struct {
 	ConsoleRoles *[]string `json:"console_roles,omitempty"`
 	// StepUp names the acts that need a person's approval on their wallet.
 	StepUp *StepUp `json:"step_up,omitempty"`
+	// Proposals says who besides its deciders and parties reads a proposal
+	// and its documents.
+	Proposals *Proposals `json:"proposals,omitempty"`
 
 	classByName    map[string]*Class
 	workflowByName map[string]*Workflow
@@ -669,4 +672,20 @@ func contains(list []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// Proposals widens who reads a proposal. Its deciders and its parties (the
+// proposer, the counterparty, the proposer's firm in the proposer's role)
+// always do.
+type Proposals struct {
+	// RecordReaders lets whoever may read the proposal's record, within
+	// their scope, read the proposal and download its documents. Off, they
+	// read the record once decided, and not the documents filed with it.
+	RecordReaders bool `json:"record_readers,omitempty"`
+}
+
+// ProposalsReadByRecordReaders says whether the readers of a proposal's
+// record read the proposal and its documents too.
+func (p *Pack) ProposalsReadByRecordReaders() bool {
+	return p != nil && p.Proposals != nil && p.Proposals.RecordReaders
 }

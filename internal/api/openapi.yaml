@@ -457,10 +457,16 @@ paths:
     get:
       tags: [Workflows]
       summary: One proposal, with any conditions currently blocking it
+      description: >-
+        Read by those who decide the proposal, its parties (the proposer, the
+        counterparty, the proposer's firm in the proposer's role), the
+        explorer, and, when the pack sets proposals.record_readers, the readers
+        of its record. Anyone else gets 404, as for an unknown id.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         "200": { description: OK }
+        "404": { description: No such proposal, or not one the caller may read }
 
   /api/v1/tasks/{id}/accept:
     post:

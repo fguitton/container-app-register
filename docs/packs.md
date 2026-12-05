@@ -121,6 +121,16 @@ that is `pii`, because a natural key is an index term.
 | `input` | A schema for proposals that carry something other than a whole record. Without it, `create`, `update` and `correct` validate the payload against the class schema at proposal time. |
 | `message` | The commit-summary template. Required: a workflow that cannot say what it did has no business committing. |
 
+### Who reads a proposal and its documents
+
+A proposal, `GET /api/v1/tasks/{id}`, and a document it names, `GET /api/v1/documents/{digest}?task={id}`, are read by:
+
+- those who decide it: the `approve` permission on the workflow and an acting role in its `approve_roles` (any `approve:*` holder, for a workflow the pack no longer declares);
+- its parties: the proposer, the counterparty, and the colleagues of the proposer's firm acting in the proposer's role. The firm is the organisation the proposal's transaction was stamped with (`author.organisation`), or for an older one the proposer's own;
+- with `"proposals": {"record_readers": true}` in the pack, whoever may read the record it is about: the class's `read` permission, and the record (or, before it exists, the proposal's payload) within their scopes. Off by default.
+
+The explorer reads the proposal, whose clear fields it already reads in the log, but downloads none of its documents. Anyone else gets the answer an unknown proposal or document gets, `404`, so an id is not confirmed.
+
 ### Conditions
 
 ```json

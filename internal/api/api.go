@@ -553,7 +553,7 @@ func classify(err error) (int, string) {
 		return http.StatusForbidden, ""
 	case strings.Contains(text, "is not registered"), strings.Contains(text, "no such"),
 		strings.HasPrefix(text, "no workflow named"), strings.HasPrefix(text, "no class named"),
-		strings.HasPrefix(text, "no query named"), strings.HasPrefix(text, "no proposal"),
+		strings.HasPrefix(text, "no query named"), strings.HasPrefix(text, "no proposal"), strings.HasPrefix(text, "no document"),
 		strings.HasPrefix(text, "no transaction"), strings.HasPrefix(text, "no retention policy"),
 		strings.HasPrefix(text, "no key for scope"):
 		return http.StatusNotFound, ""

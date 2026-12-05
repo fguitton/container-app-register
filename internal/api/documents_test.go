@@ -66,3 +66,66 @@ func TestDocumentReadThroughItsProposal(t *testing.T) {
 		t.Error("a document was served through a proposal that does not exist")
 	}
 }
+
+// Another member of the tenant, who neither filed nor decides the proposal,
+// gets the answers an unknown proposal and an unknown document get, even
+// though they read the class; with proposals.record_readers they read both.
+func TestADocumentIsNotServedToAnUnrelatedMember(t *testing.T) {
+	for _, recordReaders := range []bool{false, true} {
+		ts, srv, reg := newTestServerWith(t, func(pack map[string]any) {
+			if recordReaders {
+				pack["proposals"] = map[string]any{"record_readers": true}
+			}
+		})
+		srv.Ready(reg, auth.DevVerifier{})
+		srv.Documents = t.TempDir()
+		clerkToken := "dev:clerk-1:Clerk:register:clerk"
+		content := "%PDF-1.4 a certificate of conformity\n"
+		_, uploaded := post(t, ts, "/api/v1/documents", clerkToken, content)
+		digest, _ := uploaded["digest"].(string)
+		proposal := `{"payload":{"vin":"VF3CCHMZ3PT000098","make":"Peugeot","model":"208",
+		  "year":2024,"colour":"red","fuel":"petrol","engine_cc":1199,
+		  "first_registration":"2024-06-01","plate":"ZZ-998-ZZ"},
+		  "evidence":{"proof_of_conformity":"` + digest + `"}}`
+		status, body := post(t, ts, "/api/v1/workflows/first_registration/propose", clerkToken, proposal)
+		if status != http.StatusOK {
+			t.Fatalf("propose = %d (%v)", status, body)
+		}
+		taskID, _ := body["task"].(map[string]any)["id"].(string)
+
+		fetch := func(token, path string) (int, string) {
+			req, _ := http.NewRequest(http.MethodGet, ts.URL+path, nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			resp, err := ts.Client().Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			b, _ := io.ReadAll(resp.Body)
+			return resp.StatusCode, string(b)
+		}
+		for _, c := range []struct {
+			name  string
+			token string
+			reads bool
+		}{
+			{"another clerk, who reads vehicles", "dev:clerk-2:Clerk:register:clerk", recordReaders},
+			{"the police, who read vehicles", "dev:police-1:Police:register:police", recordReaders},
+		} {
+			status, got := fetch(c.token, "/api/v1/tasks/"+taskID)
+			if c.reads != (status == http.StatusOK) {
+				t.Errorf("record readers %v: %s reading the proposal = %d %s", recordReaders, c.name, status, got)
+			}
+			if !c.reads && (status != http.StatusNotFound || !strings.Contains(got, "no proposal "+taskID)) {
+				t.Errorf("%s: %d %s, want the unknown proposal's answer", c.name, status, got)
+			}
+			status, got = fetch(c.token, "/api/v1/documents/"+digest+"?task="+taskID)
+			if c.reads != (status == http.StatusOK) {
+				t.Errorf("record readers %v: %s downloading = %d %s", recordReaders, c.name, status, got)
+			}
+			if !c.reads && (status != http.StatusNotFound || !strings.Contains(got, "no document "+digest)) {
+				t.Errorf("%s: %d %s, want the unknown document's answer", c.name, status, got)
+			}
+		}
+	}
+}

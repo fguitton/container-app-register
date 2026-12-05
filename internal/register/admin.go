@@ -568,16 +568,13 @@ func (r *Register) Tasks(p *auth.Principal, state string, limit int) ([]*model.T
 	return out, nil
 }
 
-// Task returns one proposal.
+// Task returns one proposal the caller may read (see proposalReader).
 func (r *Register) Task(p *auth.Principal, id string) (*model.Task, error) {
 	var out *model.Task
 	err := r.st.Do(func(tx *store.Tx) error {
-		task, err := r.taskByIDAs(tx, p, id)
+		task, _, err := r.readableTask(tx, p, id)
 		if err != nil {
 			return err
-		}
-		if task.Tenant != p.Tenant {
-			return fmt.Errorf("no proposal %s", id)
 		}
 		wf := r.pk.Workflow(task.Workflow)
 		if wf != nil {
