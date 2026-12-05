@@ -41,10 +41,23 @@ Rules followed:
 ## Relation to the work-list branches (RG19)
 
 RG8, RG9 and RG11, and RG19 as a whole, are on `feat/work-list-apis`
-(5f67995) and its two siblings, `feat/needs-action-work-list` and
-`feat/scoped-history-and-name-search`. They are DAR-authored (30 November
-2026), unreviewed, and not redone here. See the section at the end once
-filled in.
+(5f67995) and its two siblings, `feat/needs-action-work-list` (4e62856)
+and `feat/scoped-history-and-name-search` (bcfe200), each cut from
+`v0.3.50` like this branch. They are DAR-authored (30 November 2026),
+unreviewed by Privasys, and not redone here.
+
+| Ask | Where it is | How it answers | What is missing, and where it goes |
+|---|---|---|---|
+| RG8 | `feat/work-list-apis`: `text`, `text_column` and `link=alias:field:class` on `GET /api/v1/records?paged=1` (`projection_links.go`, `ListObjectsWithCount`) | Search across a linked projection (an asset by its foundation's name), within the caller's scope on the linked class | Nothing for the register; register.md says the browser-side fallback may make it unnecessary |
+| RG9 | `feat/work-list-apis`: `GET /api/v1/drafts?paged=1&workflow=…&include_payload=1` | The whole payload, broader than the pack-named fields asked; it never leaves the draft's owner | Once merged with RG7 here, the paged path should also go through `withNames` (a one-line change in `listDrafts`, made while resolving the merge) |
+| RG11 | `feat/work-list-apis`: `GET /api/v1/tasks?paged=1` with `total` and `next_offset` (`task_list.go`, `ListTaskPage`) | Exact totals past 500, by offset (the register's idiom, as `/api/v1/log`), not the cursor register.md sketched | Nothing; ask for the offset form |
+| RG19 | The three branches | Paged tasks and drafts; record search with linked projections; version-checked automatic proposals (plan B's safe confirmation); filing handoffs to colleagues; private search over encrypted names | To offer as separate pieces, smallest risk first (feasibility step 1). Every listing they add must take RG10's read rule when it lands |
+
+Merging: `feat/work-list-apis` and `feat/scoped-history-and-name-search`
+merge with this branch without conflict (`git merge-tree`, 5 December).
+`feat/needs-action-work-list` conflicts in `internal/api/drafts.go` only,
+where its resumable-draft filter and RG7's names both change `listDrafts`;
+the two compose.
 
 ## Not asked
 
