@@ -129,3 +129,40 @@ func TestADocumentIsNotServedToAnUnrelatedMember(t *testing.T) {
 		}
 	}
 }
+
+// A proposal names only a document its proposer, or their organisation,
+// uploaded, or one a proposal they may read already names. Another clerk
+// who learnt the digest is refused, without being told it exists.
+func TestEvidenceNamesOnlyADocumentItsProposerMayName(t *testing.T) {
+	ts, srv, reg := newTestServer(t)
+	srv.Ready(reg, auth.DevVerifier{})
+	srv.Documents = t.TempDir()
+	clerkToken := "dev:clerk-1:Clerk:register:clerk"
+	otherToken := "dev:clerk-2:Clerk:register:clerk"
+	_, uploaded := post(t, ts, "/api/v1/documents", clerkToken, "%PDF-1.4 a certificate of conformity\n")
+	digest, _ := uploaded["digest"].(string)
+	proposal := func(digest, plate string) string {
+		return `{"payload":{"vin":"VF3CCHMZ3PT0000` + plate[:2] + `","make":"Peugeot","model":"208",
+		  "year":2024,"colour":"red","fuel":"petrol","engine_cc":1199,
+		  "first_registration":"2024-06-01","plate":"` + plate + `"},
+		  "evidence":{"proof_of_conformity":"` + digest + `"}}`
+	}
+	status, body := post(t, ts, "/api/v1/workflows/first_registration/propose", otherToken, proposal(digest, "AA-111-AA"))
+	if status != http.StatusForbidden || !strings.Contains(body["error"].(string), "upload it first") {
+		t.Errorf("another clerk naming it = %d %v", status, body)
+	}
+	unknown := strings.Repeat("c", 64)
+	status, body2 := post(t, ts, "/api/v1/workflows/first_registration/propose", otherToken, proposal(unknown, "AB-111-AA"))
+	if status != http.StatusForbidden || body2["error"] != strings.Replace(body["error"].(string), digest, unknown, 1) {
+		t.Errorf("an unknown document answers otherwise: %d %v", status, body2)
+	}
+	if status, body := post(t, ts, "/api/v1/workflows/first_registration/propose", clerkToken, proposal(digest, "BB-222-BB")); status != http.StatusOK {
+		t.Fatalf("the uploader naming it = %d %v", status, body)
+	}
+	if status, body := post(t, ts, "/api/v1/workflows/first_registration/propose", registrarToken, proposal(digest, "CC-333-CC")); status != http.StatusOK {
+		t.Errorf("the registrar, who reads a proposal naming it = %d %v", status, body)
+	}
+	if status, _ := post(t, ts, "/api/v1/workflows/first_registration/propose", otherToken, proposal(digest, "DD-444-DD")); status == http.StatusOK {
+		t.Error("another clerk named it once it was filed")
+	}
+}

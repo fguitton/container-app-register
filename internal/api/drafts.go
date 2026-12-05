@@ -239,6 +239,9 @@ func (s *Server) submitDraft(req *request) (any, error) {
 	for k, v := range in.Evidence {
 		evidence[k] = v
 	}
+	if err := s.checkEvidence(req, evidence); err != nil {
+		return nil, err
+	}
 	out, err := req.reg.Propose(req.p, d.Workflow, register.ProposeRequest{Payload: d.Payload, Evidence: evidence, Message: in.Message})
 	if err != nil {
 		return nil, err

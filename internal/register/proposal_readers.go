@@ -140,3 +140,55 @@ func (r *Register) EvidenceTask(p *auth.Principal, id string) (*model.Task, erro
 	})
 	return out, err
 }
+
+// NamesReadableEvidence says whether a document is already named as
+// evidence by a proposal in the caller's tenant that the caller may read
+// (as a decider, a party or, where the pack says so, a reader of its
+// record), or whose record the caller reads, which shows the digest
+// anyway. Such a document may be named again by the caller: a council's
+// document, filed on a task an agent reads, goes on into the agent's
+// filing.
+func (r *Register) NamesReadableEvidence(p *auth.Principal, digest string) (bool, error) {
+	found := false
+	err := r.st.Do(func(tx *store.Tx) error {
+		rows, err := tx.Query("SELECT id FROM `tasks` WHERE tenant = " + store.Lit(p.Tenant) +
+			" AND evidence LIKE " + store.Lit("%\""+digest+"\"%"))
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			task, err := r.taskByIDAs(tx, p, row.Str("id"))
+			if err != nil {
+				return err
+			}
+			if !namesDigest(task, digest) {
+				continue
+			}
+			why, err := r.proposalReader(tx, p, task)
+			if err != nil {
+				return err
+			}
+			if why != "" && why != readsAsExplorer {
+				found = true
+				return nil
+			}
+			if task.State == model.TaskApproved {
+				if ok, err := r.readsProposalsRecord(tx, p, task); err != nil || ok {
+					found = ok
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	return found, err
+}
+
+func namesDigest(task *model.Task, digest string) bool {
+	for _, v := range task.Evidence {
+		if d, _ := v.(string); d == digest {
+			return true
+		}
+	}
+	return false
+}

@@ -711,6 +711,9 @@ func (s *Server) propose(req *request) (any, error) {
 	if err := decode(req.r, &body); err != nil {
 		return nil, err
 	}
+	if err := s.checkEvidence(req, body.Evidence); err != nil {
+		return nil, err
+	}
 	return req.reg.Propose(req.p, req.r.PathValue("name"), body)
 }
 
@@ -1016,6 +1019,9 @@ func (s *Server) toolPropose(req *request) (any, error) {
 		register.ProposeRequest
 	}
 	if err := decode(req.r, &body); err != nil {
+		return nil, err
+	}
+	if err := s.checkEvidence(req, body.Evidence); err != nil {
 		return nil, err
 	}
 	return req.reg.Propose(req.p, body.Workflow, body.ProposeRequest)

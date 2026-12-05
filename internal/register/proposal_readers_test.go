@@ -101,3 +101,39 @@ func TestRecordReadersReadProposalsWhenThePackSays(t *testing.T) {
 		t.Errorf("a citizen, who reads vehicles: %v", err)
 	}
 }
+
+// A document a proposal names may be named again by whoever reads that
+// proposal, or, once it is approved, its record: the digest is in what
+// they read already. Nobody else learns that a proposal names it.
+func TestEvidenceNamedByAReadableProposal(t *testing.T) {
+	h := newHarnessWith(t, t.TempDir(), carPackWithFirmClerks(t, false))
+	recordOrganisations(t, h, "ORG-A", "ORG-B")
+	join(t, h, "operator-1", "clerk-a", register.InviteRequest{Role: "clerk", Organisation: "ORG-A"})
+	join(t, h, "operator-1", "clerk-b", register.InviteRequest{Role: "clerk", Organisation: "ORG-B"})
+	id := fileFirstRegistration(t, h, "clerk-a")
+	digest := strings.Repeat("a", 64)
+	names := func(sub, role string) bool {
+		t.Helper()
+		ok, err := h.reg.NamesReadableEvidence(h.principal(sub, role), digest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if !names("clerk-a", "clerk") || !names("registrar-1", "registrar") {
+		t.Error("the filer or the decider may not name the document")
+	}
+	if names("clerk-b", "clerk") {
+		t.Error("another firm may name a document of an open proposal it cannot read")
+	}
+	if names("dpo-1", "dpo") {
+		t.Error("the explorer may name a document")
+	}
+	h.tick()
+	if _, err := h.reg.Decide(h.principal("registrar-1", "registrar"), id, register.Decision{Approve: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !names("clerk-b", "clerk") {
+		t.Error("a reader of the approved record may not name its document")
+	}
+}

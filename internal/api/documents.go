@@ -4,8 +4,10 @@
 package api
 
 import (
+	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,7 +15,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
+	"time"
 )
 
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -25,7 +30,8 @@ const MaxDocument = 25 << 20
 // SHA-256, and answers with the digest. The document itself never enters
 // the ledger, which would grow with every file: a proposal records only the
 // digest, which proves the document unchanged. The same document uploaded
-// twice is kept once.
+// twice is kept once, and each upload is noted beside it (see
+// recordUpload).
 func (s *Server) uploadDocument(req *request) (any, error) {
 	if s.Documents == "" {
 		return nil, errors.New("this register keeps no documents")
@@ -61,6 +67,9 @@ func (s *Server) uploadDocument(req *request) (any, error) {
 		if err := os.Rename(tmp.Name(), final); err != nil {
 			return nil, err
 		}
+	}
+	if err := s.recordUpload(req, digest, n); err != nil {
+		return nil, err
 	}
 	return map[string]any{"digest": digest, "algorithm": "SHA-256", "size": n}, nil
 }
@@ -125,4 +134,129 @@ func (s *Server) downloadDocument(req *request) (any, error) {
 	req.w.WriteHeader(http.StatusOK)
 	_, _ = io.Copy(req.w, f)
 	return written{}, nil
+}
+
+// An upload, as noted beside the document it brought: who uploaded it, in
+// which tenant, for which organisations, and when. It stays on the sealed
+// volume with the document and never enters the ledger.
+type upload struct {
+	Tenant        string   `json:"tenant"`
+	Sub           string   `json:"sub"`
+	Organisations []string `json:"organisations,omitempty"`
+	At            int64    `json:"at"`
+	Size          int64    `json:"size"`
+}
+
+// uploadsSuffix names the file of uploads beside a document. A document's
+// own name is its digest alone, so this file is never served.
+const uploadsSuffix = ".uploads"
+
+var uploadsMu sync.Mutex
+
+// recordUpload notes an upload beside its document, one JSON line each.
+func (s *Server) recordUpload(req *request, digest string, size int64) error {
+	affs, err := req.reg.Affiliations(req.p.Tenant, req.p.Sub)
+	if err != nil {
+		return err
+	}
+	u := upload{Tenant: req.p.Tenant, Sub: req.p.Sub, At: time.Now().Unix(), Size: size}
+	for _, a := range affs {
+		u.Organisations = append(u.Organisations, a.Organisation)
+	}
+	line, err := json.Marshal(u)
+	if err != nil {
+		return err
+	}
+	uploadsMu.Lock()
+	defer uploadsMu.Unlock()
+	f, err := os.OpenFile(filepath.Join(s.Documents, digest+uploadsSuffix), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(append(line, '\n')); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// uploadsOf reads the uploads noted beside a document; none for one
+// uploaded before they were.
+func (s *Server) uploadsOf(digest string) ([]upload, error) {
+	f, err := os.Open(filepath.Join(s.Documents, digest+uploadsSuffix))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var out []upload
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		var u upload
+		if json.Unmarshal(sc.Bytes(), &u) == nil {
+			out = append(out, u)
+		}
+	}
+	return out, sc.Err()
+}
+
+// checkEvidence refuses a proposal naming a document its proposer may not
+// name: one neither they nor an organisation of theirs uploaded, and that
+// no proposal they may read (or whose record they read) already names. The
+// refusal does not say whether the document exists. A register that keeps
+// no documents records digests as before.
+func (s *Server) checkEvidence(req *request, evidence map[string]string) error {
+	if s.Documents == "" || len(evidence) == 0 {
+		return nil
+	}
+	affs, err := req.reg.Affiliations(req.p.Tenant, req.p.Sub)
+	if err != nil {
+		return err
+	}
+	mine := map[string]bool{}
+	for _, a := range affs {
+		mine[a.Organisation] = true
+	}
+	keys := make([]string, 0, len(evidence))
+	for key := range evidence {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	for _, key := range keys {
+		digest := evidence[key]
+		if !sha256Hex.MatchString(digest) {
+			continue // the register refuses it, with its own message
+		}
+		ok, err := s.mayName(req, digest, mine)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("evidence %q may not name document %s: upload it first", key, digest)
+		}
+	}
+	return nil
+}
+
+func (s *Server) mayName(req *request, digest string, mine map[string]bool) (bool, error) {
+	ups, err := s.uploadsOf(digest)
+	if err != nil {
+		return false, err
+	}
+	for _, u := range ups {
+		if u.Tenant != req.p.Tenant {
+			continue
+		}
+		if u.Sub == req.p.Sub {
+			return true, nil
+		}
+		for _, org := range u.Organisations {
+			if mine[org] {
+				return true, nil
+			}
+		}
+	}
+	return req.reg.NamesReadableEvidence(req.p, digest)
 }
