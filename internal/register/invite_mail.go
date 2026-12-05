@@ -197,7 +197,7 @@ func (r *Register) markReminded(tx *store.Tx, author model.Author, tenant, id, b
 	return r.commit(tx, model.Envelope{
 		Kind: model.KindInviteRemind, Tenant: tenant, Author: author, Timestamp: at,
 		Message: composeMessage(clip("Remind the person invited by invitation "+id, model.MaxSummary), body),
-		Refs:    []model.Ref{{Type: model.RefRelates, Target: "invite:" + id}},
+		Refs:    []model.Ref{inviteRef(id)},
 	}, []model.WriteOp{{
 		Table: "invite_recipients", Key: map[string]any{"id": id}, Values: map[string]any{"reminded_at": at},
 	}})
