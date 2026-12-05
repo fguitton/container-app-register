@@ -61,11 +61,20 @@ unreviewed by Privasys, and not redone here.
 | RG11 | `feat/work-list-apis`: `GET /api/v1/tasks?paged=1` with `total` and `next_offset` (`task_list.go`, `ListTaskPage`) | Exact totals past 500, by offset (the register's idiom, as `/api/v1/log`), not the cursor register.md sketched | Nothing; ask for the offset form |
 | RG19 | The three branches | Paged tasks and drafts; record search with linked projections; version-checked automatic proposals (plan B's safe confirmation); filing handoffs to colleagues; private search over encrypted names | To offer as separate pieces, smallest risk first (feasibility step 1). Every listing they add must take RG10's read rule when it lands |
 
-Merging: `feat/work-list-apis` and `feat/scoped-history-and-name-search`
-merge with this branch without conflict (`git merge-tree`, 5 December).
-`feat/needs-action-work-list` conflicts in `internal/api/drafts.go` only,
-where its resumable-draft filter and RG7's names both change `listDrafts`;
-the two compose.
+Merging (`git merge-tree`, 5 December, at the docs commit after RG22):
+all three branches now conflict with this one, in small places that
+compose.
+- `internal/api/drafts.go`, `submitDraft`: RG10's evidence check and the
+  branches' `supersedes` ref for a resubmitted draft both change the
+  `Propose` call; keep both. `feat/needs-action-work-list` also changes
+  `listDrafts`, where RG7 adds names.
+- `internal/api/openapi.yaml`: RG10's text on `GET /api/v1/tasks/{id}`
+  and RG20's new path sit next to the branches' paged `GET /api/v1/tasks`.
+- `internal/api/handlers.go` (`feat/needs-action-work-list` only): next to
+  RG20's and RG22's handlers.
+The paged task list (RG11, `ListTaskPage`) should then name the filer as
+RG21 does (`withProposerActors`); it already shows non-deciders only their
+own and counterparty proposals, as RG10 expects.
 
 ## Asks that stay questions (no code until the client decides)
 
