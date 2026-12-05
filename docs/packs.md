@@ -131,6 +131,13 @@ A proposal, `GET /api/v1/tasks/{id}`, and a document it names, `GET /api/v1/docu
 
 The explorer reads the proposal, whose clear fields it already reads in the log, but downloads none of its documents. Anyone else gets the answer an unknown proposal or document gets, `404`, so an id is not confirmed.
 
+`GET /api/v1/tasks/{id}` lists the documents the proposal names as
+`documents: [{"key", "digest", "size", "provided_at", "provided_by":
+{"sub", "organisations", "name"}}]`: the size of the file the register
+keeps, and who first uploaded it in the tenant, by name for a role marked
+`history_actors`. A document uploaded before uploads were noted names no
+one.
+
 A proposal names as `evidence` only a document its proposer may name: one they, or an organisation they belong to, uploaded (each upload is noted beside the document on the sealed volume, never in the ledger), or one already named by a proposal they read as a decider or party, or by an approved proposal whose record they read. Otherwise it is refused with `may not name document …: upload it first`, the same whether the document exists or not. A register that keeps no documents records digests as before.
 
 ### Work waiting for each role

@@ -708,8 +708,23 @@ func (s *Server) myWorkCounts(req *request) (any, error) {
 	return req.reg.WorkCounts(req.p)
 }
 
+// shownTask is a proposal with the documents it names, as far as the
+// register keeps them.
+type shownTask struct {
+	*model.Task
+	Documents []taskDocument `json:"documents,omitempty"`
+}
+
 func (s *Server) getTask(req *request) (any, error) {
-	return req.reg.Task(req.p, req.r.PathValue("id"))
+	task, err := req.reg.Task(req.p, req.r.PathValue("id"))
+	if err != nil {
+		return nil, err
+	}
+	docs, err := s.taskDocuments(req, task)
+	if err != nil {
+		return nil, err
+	}
+	return shownTask{Task: task, Documents: docs}, nil
 }
 
 func (s *Server) propose(req *request) (any, error) {

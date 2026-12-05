@@ -4,6 +4,7 @@
 package api
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -164,5 +165,57 @@ func TestEvidenceNamesOnlyADocumentItsProposerMayName(t *testing.T) {
 	}
 	if status, _ := post(t, ts, "/api/v1/workflows/first_registration/propose", otherToken, proposal(digest, "DD-444-DD")); status == http.StatusOK {
 		t.Error("another clerk named it once it was filed")
+	}
+}
+
+// A proposal lists the documents it names, with each one's size and who
+// provided it: the first upload in the tenant.
+func TestAProposalListsItsDocuments(t *testing.T) {
+	ts, srv, reg := newTestServer(t)
+	srv.Ready(reg, auth.DevVerifier{})
+	srv.Documents = t.TempDir()
+	clerkToken := "dev:clerk-1:Clerk:register:clerk"
+	content := "%PDF-1.4 a certificate of conformity\n"
+	_, uploaded := post(t, ts, "/api/v1/documents", clerkToken, content)
+	digest, _ := uploaded["digest"].(string)
+	proposal := `{"payload":{"vin":"VF3CCHMZ3PT000098","make":"Peugeot","model":"208",
+	  "year":2024,"colour":"red","fuel":"petrol","engine_cc":1199,
+	  "first_registration":"2024-06-01","plate":"ZZ-998-ZZ"},
+	  "evidence":{"proof_of_conformity":"` + digest + `"}}`
+	status, body := post(t, ts, "/api/v1/workflows/first_registration/propose", clerkToken, proposal)
+	if status != http.StatusOK {
+		t.Fatalf("propose = %d (%v)", status, body)
+	}
+	taskID, _ := body["task"].(map[string]any)["id"].(string)
+
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/v1/tasks/"+taskID, nil)
+	req.Header.Set("Authorization", "Bearer "+registrarToken)
+	resp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var task struct {
+		ID        string `json:"id"`
+		Documents []struct {
+			Key        string `json:"key"`
+			Digest     string `json:"digest"`
+			Size       int64  `json:"size"`
+			ProvidedAt int64  `json:"provided_at"`
+			ProvidedBy struct {
+				Sub string `json:"sub"`
+			} `json:"provided_by"`
+		} `json:"documents"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&task); err != nil {
+		t.Fatal(err)
+	}
+	if task.ID != taskID || len(task.Documents) != 1 {
+		t.Fatalf("task %+v", task)
+	}
+	d := task.Documents[0]
+	if d.Key != "proof_of_conformity" || d.Digest != digest || d.Size != int64(len(content)) ||
+		d.ProvidedBy.Sub != "clerk-1" || d.ProvidedAt == 0 {
+		t.Errorf("document %+v", d)
 	}
 }

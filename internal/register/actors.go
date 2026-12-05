@@ -29,6 +29,9 @@ func (r *Register) seesActors(p *auth.Principal) bool {
 	return spec != nil && spec.HistoryActors
 }
 
+// SeesActors reports whether the caller's acting role is shown who acted.
+func (r *Register) SeesActors(p *auth.Principal) bool { return r.seesActors(p) }
+
 // actorsIn gives the actor of each transaction, by txid, to a caller who
 // sees actors; nil otherwise. System changes have no actor.
 func (r *Register) actorsIn(tx *store.Tx, p *auth.Principal, txns []*model.Transaction) (map[string]*Actor, error) {

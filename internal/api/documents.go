@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Privasys/container-app-register/internal/model"
 )
 
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -259,4 +261,75 @@ func (s *Server) mayName(req *request, digest string, mine map[string]bool) (boo
 		}
 	}
 	return req.reg.NamesReadableEvidence(req.p, digest)
+}
+
+// taskDocument is one document a proposal names: its evidence key and
+// digest, its size when the register keeps it, and who first uploaded it.
+type taskDocument struct {
+	Key        string    `json:"key"`
+	Digest     string    `json:"digest"`
+	Size       int64     `json:"size,omitempty"`
+	ProvidedAt int64     `json:"provided_at,omitempty"`
+	ProvidedBy *provider `json:"provided_by,omitempty"`
+}
+
+// provider is who uploaded a document: a subject and the organisations they
+// belonged to, and their name for a role shown who acted.
+type provider struct {
+	Sub           string   `json:"sub"`
+	Organisations []string `json:"organisations,omitempty"`
+	Name          string   `json:"name,omitempty"`
+}
+
+// taskDocuments lists the documents a proposal names, in key order. Who
+// provided one is the first upload noted in the tenant; a document
+// uploaded before uploads were noted names no one.
+func (s *Server) taskDocuments(req *request, task *model.Task) ([]taskDocument, error) {
+	if len(task.Evidence) == 0 {
+		return nil, nil
+	}
+	keys := make([]string, 0, len(task.Evidence))
+	for key := range task.Evidence {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	var out []taskDocument
+	var subs []string
+	for _, key := range keys {
+		digest, _ := task.Evidence[key].(string)
+		if !sha256Hex.MatchString(digest) {
+			continue
+		}
+		d := taskDocument{Key: key, Digest: digest}
+		if s.Documents != "" {
+			if info, err := os.Stat(filepath.Join(s.Documents, digest)); err == nil {
+				d.Size = info.Size()
+			}
+			ups, err := s.uploadsOf(digest)
+			if err != nil {
+				return nil, err
+			}
+			for _, u := range ups {
+				if u.Tenant == req.p.Tenant {
+					d.ProvidedAt = u.At
+					d.ProvidedBy = &provider{Sub: u.Sub, Organisations: u.Organisations}
+					subs = append(subs, u.Sub)
+					break
+				}
+			}
+		}
+		out = append(out, d)
+	}
+	if len(subs) > 0 && req.reg.SeesActors(req.p) {
+		names, err := req.reg.DisplayNames(subs...)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range out {
+			if d.ProvidedBy != nil {
+				d.ProvidedBy.Name = names[d.ProvidedBy.Sub]
+			}
+		}
+	}
+	return out, nil
 }
