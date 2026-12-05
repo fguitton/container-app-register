@@ -67,6 +67,77 @@ merge with this branch without conflict (`git merge-tree`, 5 December).
 where its resumable-draft filter and RG7's names both change `listDrafts`;
 the two compose.
 
+## Asks that stay questions (no code until the client decides)
+
+The defaults below ask for nothing from the register, so these are left as
+questions, with what the register change would be if the client chooses
+the other option.
+
+- **RG5 · Access levels (D8).** Default: a preview on the firm's People
+  page, marked "not yet working"; nothing in the register. If D8 says
+  "registered agents first, per member, Read and write by default" (the
+  recommendation): `level` on affiliations and invitations, a pack
+  `levels` section listing permissions each level **removes** from roles
+  inherited through the organisation (never personal or appointment
+  roles), applied in `Resolve`; `POST /api/v1/organisations/{key}/levels`
+  by the organisation's administrators, a new `affiliation.level`
+  transaction relating to the organisation (RG4 refs). Questions for the
+  client: which organisations; what "Read and write" may not do (invite a
+  council? answer the office?); the starting level. Size M–L: it touches
+  `Resolve`, which every request goes through.
+- **RG13 · One wallet approval for several decisions (D9).** Default A:
+  one approval per decision, which is today's step-up. Nothing to build.
+  Option B would be `POST /api/v1/tasks/decide` with at most ~10
+  decisions, one approval whose wallet summary lists every item and whose
+  hash covers the list, one transaction per decision carrying the same
+  approval; any task that moved refuses the batch. Question: is the
+  phone's list readable enough that one approval stays a real decision?
+- **RG14 · Presence on a proposal (D15).** Default A: nothing; a second
+  decision is already refused. Option B would be
+  `PUT /api/v1/tasks/{id}/presence` (heartbeat, in memory only, expiring
+  after two minutes) and `presence` on the proposal for its deciders.
+  Option C (reservations) is not proposed.
+- **D10 · Who withdraws an office invitation.** Default A (any registrar)
+  is what RG12 leaves: every registrar is of the office organisation, one
+  party. Option C (the issuer and the office's administrators) would be a
+  few lines in `sameParty` (`internal/register/members.go`), not built.
+
+## Web app feedback on stand-ins (answers)
+
+- **C2.7, the filer of a task for every reader.** New ask **RG21**,
+  built: `proposer_actor` on proposals for roles marked `history_actors`.
+  Who reads the proposal at all is RG10's rule: under D1's default the
+  office and the filing side; other readers with D1 = A.
+- **C6.9, a document provided through a request has no size and no
+  View.** Size: new ask **RG22**, built (`documents[].size` on
+  `GET /api/v1/tasks/{id}`). View: under D1 = B the agent cannot open the
+  council's request (`complete_council_task` on a `party_task`), so there
+  is no proposal to download it through. Two ways, neither a new ask:
+  (1) once the agent names it in their own filing, which RG10's evidence
+  rule allows because the agent reads the approved `party_task`, the View
+  works through the agent's filing; (2) D1 = A
+  (`proposals.record_readers`), which lets every reader of the
+  `party_task` download it from the request itself. A narrower rule ("the
+  readers of an approved proposal's record download its documents", D1 =
+  A for approved proposals only) would be a few lines on RG10 if the
+  client wants View before filing but not D1 = A.
+- **C6.11, who provided a document.** **RG22**: `provided_by` (subject,
+  organisations, name for `history_actors` roles) from the uploads note
+  RG10 now keeps. Documents uploaded before it name no one; they could be
+  credited to the proposer of the first proposal naming them, if wanted.
+- **C3.6, naming administrators.** Confirmed: RG1 lets every member list
+  their organisation's people, with each one's `admin` flag; naming one
+  stays with the firm's administrators, and RG17 lets the office name one
+  only with `organisation_admins` (D27). The office *reading* a firm's
+  administrators needs `organisation_members`, which the DAR pack grants
+  only if D3 says B or C. RG1's office part is therefore built and waits
+  only on that pack grant.
+- **Shared Document view.** Works for the office (a decider of every
+  filing) and the filing side now. For other readers of the record
+  (stewards, the Data Enforcer, an engaged assurance provider) it needs D1
+  = A, which is `"proposals": {"record_readers": true}` in the DAR pack:
+  a pack change, no register change.
+
 ## Not asked
 
 - RG2 option C (keep finished invitations' addresses): against a stated
