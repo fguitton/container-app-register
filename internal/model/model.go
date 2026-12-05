@@ -319,6 +319,20 @@ type Task struct {
 	// decided and its key destroyed.
 	Redacted bool   `json:"redacted,omitempty"`
 	TxID     string `json:"txid,omitempty"`
+	// ProposerActor is who filed the proposal, by name, for a reader whose
+	// role is shown who acted.
+	ProposerActor *Actor `json:"proposer_actor,omitempty"`
+}
+
+// Actor is the person behind one change, for a role cleared to see who
+// acted: their name and email from their sealed profile, and the
+// organisation they acted for.
+type Actor struct {
+	Sub              string `json:"sub"`
+	Name             string `json:"name,omitempty"`
+	Email            string `json:"email,omitempty"`
+	Organisation     string `json:"organisation,omitempty"`
+	OrganisationName string `json:"organisation_name,omitempty"`
 }
 
 // Task states.

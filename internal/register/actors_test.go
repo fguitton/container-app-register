@@ -157,3 +157,45 @@ func TestTheLogShowsWritesOnlyToTheirReaders(t *testing.T) {
 		}
 	}
 }
+
+// A proposal names who filed it, by name and organisation, to a reader
+// whose role sees actors, in the list and on its own; to no other reader.
+func TestAProposalNamesWhoFiledIt(t *testing.T) {
+	h := newHarnessWith(t, t.TempDir(), carPackWithActors(t))
+	recordOrganisations(t, h, "ORG-NORTH")
+	join(t, h, "operator-1", "sub-north-1", register.InviteRequest{Role: "police", Organisation: "ORG-NORTH"})
+	if _, err := h.reg.SeeIdentity("sub-north-1", "north@example.org", "Ada North"); err != nil {
+		t.Fatal(err)
+	}
+	h.tick()
+	out, err := h.reg.Propose(h.principal("sub-north-1", "police"), "flag_stolen", register.ProposeRequest{
+		ObjectID: h.vehicleByVIN("WVWZZZ1JZXW000001"), Payload: map[string]any{"report_reference": "PR-1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	registrar := h.principal("registrar-1", "registrar")
+	task, err := h.reg.Task(registrar, out.Task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := task.ProposerActor; a == nil || a.Name != "Ada North" || a.Organisation != "ORG-NORTH" {
+		t.Errorf("the registrar reads the filer as %+v", a)
+	}
+	list, err := h.reg.Tasks(registrar, "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, listed := range list {
+		if listed.ID == out.Task.ID && (listed.ProposerActor == nil || listed.ProposerActor.Name != "Ada North") {
+			t.Errorf("the list names the filer as %+v", listed.ProposerActor)
+		}
+	}
+	own, err := h.reg.Task(h.principal("sub-north-1", "police"), out.Task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if own.ProposerActor != nil {
+		t.Errorf("a role that does not see actors reads %+v", own.ProposerActor)
+	}
+}

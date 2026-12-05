@@ -560,7 +560,7 @@ func (r *Register) Tasks(p *auth.Principal, state string, limit int) ([]*model.T
 			}
 			out = append(out, task)
 		}
-		return nil
+		return r.withProposerActors(tx, p, out...)
 	})
 	if err != nil {
 		return nil, err
@@ -574,6 +574,9 @@ func (r *Register) Task(p *auth.Principal, id string) (*model.Task, error) {
 	err := r.st.Do(func(tx *store.Tx) error {
 		task, _, err := r.readableTask(tx, p, id)
 		if err != nil {
+			return err
+		}
+		if err := r.withProposerActors(tx, p, task); err != nil {
 			return err
 		}
 		wf := r.pk.Workflow(task.Workflow)

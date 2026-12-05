@@ -21,13 +21,7 @@ import (
 // is erased, their changes go back to naming a subject.
 
 // Actor is the person behind one change.
-type Actor struct {
-	Sub              string `json:"sub"`
-	Name             string `json:"name,omitempty"`
-	Email            string `json:"email,omitempty"`
-	Organisation     string `json:"organisation,omitempty"`
-	OrganisationName string `json:"organisation_name,omitempty"`
-}
+type Actor = model.Actor
 
 // seesActors reports whether the caller's acting role is shown who acted.
 func (r *Register) seesActors(p *auth.Principal) bool {
@@ -141,4 +135,39 @@ func (r *Register) proposerActorsIn(tx *store.Tx, p *auth.Principal, txns []*mod
 		}
 	}
 	return out, nil
+}
+
+// withProposerActors names, for a caller who sees actors, the person who
+// filed each proposal: from the proposal's own transaction, as a record's
+// history names who filed each version.
+func (r *Register) withProposerActors(tx *store.Tx, p *auth.Principal, tasks ...*model.Task) error {
+	if !r.seesActors(p) {
+		return nil
+	}
+	var txns []*model.Transaction
+	for _, task := range tasks {
+		if task.TxID == "" {
+			continue
+		}
+		row, err := tx.QueryOne("SELECT * FROM `transactions` WHERE txid = " + store.Lit(task.TxID))
+		if err != nil {
+			return err
+		}
+		if row == nil {
+			continue
+		}
+		txn, err := decodeTransaction(row)
+		if err != nil {
+			return err
+		}
+		txns = append(txns, txn)
+	}
+	actors, err := r.actorsIn(tx, p, txns)
+	if err != nil {
+		return err
+	}
+	for _, task := range tasks {
+		task.ProposerActor = actors[task.TxID]
+	}
+	return nil
 }
