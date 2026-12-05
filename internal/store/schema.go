@@ -344,6 +344,19 @@ var baseTables = []tableDDL{
 		)`,
 	},
 	{
+		// The invitation an invitation renews: the same role, organisation
+		// and appointment, issued again by the same party.
+		name: "invite_renewals",
+		ddl: `CREATE TABLE ` + "`invite_renewals`" + ` (
+			id VARCHAR(32) PRIMARY KEY,
+			renews VARCHAR(32) NOT NULL,
+			txid CHAR(64) NOT NULL
+		)`,
+		indexes: []string{
+			"CREATE INDEX `invite_renewals_renews` ON `invite_renewals` (renews)",
+		},
+	},
+	{
 		// The appointment record an invitation binds its person to.
 		name: "invite_appointments",
 		ddl: `CREATE TABLE ` + "`invite_appointments`" + ` (

@@ -406,6 +406,8 @@ func (s *Server) createInvite(req *request) (any, error) {
 		// bound to, and AppointmentClass its class when several give the role.
 		AppointmentKey   string `json:"appointment_key"`
 		AppointmentClass string `json:"appointment_class"`
+		// Renews names the invitation this one replaces.
+		Renews string `json:"renews"`
 	}
 	if err := decode(req.r, &in); err != nil {
 		return nil, err
@@ -415,6 +417,7 @@ func (s *Server) createInvite(req *request) (any, error) {
 		Organisation:     strings.TrimSpace(in.OrganisationKey),
 		Appointment:      strings.TrimSpace(in.AppointmentKey),
 		AppointmentClass: strings.TrimSpace(in.AppointmentClass),
+		Renews:           strings.TrimSpace(in.Renews),
 	}
 	if in.Email != "" {
 		ir.To = &register.InviteRecipient{

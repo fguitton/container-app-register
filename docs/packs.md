@@ -306,6 +306,14 @@ party that issued it may send a reminder by hand while it is open,
 register's own; the reminder is recorded (`invite.remind`, the person as
 author) only once the sender has taken it. One sent by hand before the
 seventh day stands in for the register's.
+
+An invitation can be renewed: `POST /api/v1/invites` with `renews` naming
+the one it replaces, which the caller's party issued, which nobody used and
+nobody renewed yet, for the same role, organisation and appointment. When it
+is still open, the old one is withdrawn by the same transaction, with the
+reason "Renewed.". The new one lists `renews`; the old one, `renewed_by`;
+the transaction relates to both. An emailed renewal is given the address
+again: the old one's recipient is not kept once it is finished.
 `GET /api/v1/organisations/{key}/members` carries each person's recorded
 name as `display`.
 

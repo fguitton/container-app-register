@@ -91,6 +91,10 @@ type Invite struct {
 	RevokedBy        string `json:"revoked_by,omitempty"`
 	RevokedReason    string `json:"revoked_reason,omitempty"`
 	RevokedByDisplay string `json:"revoked_by_display,omitempty"`
+	// Renews is the invitation this one replaces, and RenewedBy the one
+	// that replaced this one.
+	Renews    string `json:"renews,omitempty"`
+	RenewedBy string `json:"renewed_by,omitempty"`
 }
 
 // MaxRevokeReason is the most a withdrawal's reason may say, in characters.
@@ -407,6 +411,21 @@ type InviteRequest struct {
 	// classes give the role.
 	Appointment      string
 	AppointmentClass string
+	// Renews is the invitation this one replaces: the caller's party must
+	// have issued it, it must not have been used or renewed already, and
+	// this one must be for the same role, organisation and appointment.
+	// An open one is withdrawn in the same commit.
+	Renews string
+
+	renewal *inviteRenewal
+}
+
+// inviteRenewal is what a renewal adds to the new invitation's commit: the
+// invitation it replaces, and the writes that withdraw it when it is open.
+type inviteRenewal struct {
+	old      *Invite
+	withdraw []model.WriteOp
+	scope    string
 }
 
 // Invite issues an invitation. Whoever manages the register's members may
@@ -427,6 +446,12 @@ func (r *Register) Invite(p *auth.Principal, req InviteRequest) (*Invite, string
 		secret string
 	)
 	err := r.st.Do(func(tx *store.Tx) error {
+		if req.Renews != "" {
+			var err error
+			if req.renewal, err = r.renewal(tx, p, req); err != nil {
+				return err
+			}
+		}
 		if r.pk.StepUpGrant(req.Role) {
 			if err := r.stepUp(tx, p, "invite", req, "Invite someone as "+r.roleTitle(req.Role),
 				auth.ApprovalLine{Label: "Role", Value: r.roleTitle(req.Role)}, auth.ApprovalLine{Label: "Organisation", Value: req.Organisation}); err != nil {
@@ -500,10 +525,76 @@ func (r *Register) Invite(p *auth.Principal, req InviteRequest) (*Invite, string
 				return err
 			}
 		}
-		inv, secret, err = r.createInvite(tx, principalAuthor(p), p.Tenant, req.Role, req.Label, req.ValidFor, req.To, org, nil)
+		inv, secret, err = r.createInvite(tx, principalAuthor(p), p.Tenant, req.Role, req.Label, req.ValidFor, req.To, org, nil, req.renewal)
 		return err
 	})
 	return inv, secret, err
+}
+
+// renewal checks that the caller may renew the invitation req.Renews with
+// req, and returns what the renewal adds to the new invitation's commit.
+func (r *Register) renewal(tx *store.Tx, p *auth.Principal, req InviteRequest) (*inviteRenewal, error) {
+	row, err := tx.QueryOne("SELECT * FROM `invites` WHERE id = " + store.Lit(req.Renews) + " AND tenant = " + store.Lit(p.Tenant))
+	if err != nil {
+		return nil, err
+	}
+	if row == nil {
+		return nil, fmt.Errorf("no such invitation %s to renew", req.Renews)
+	}
+	old := r.decodeInvite(row)
+	if err := r.inviteOrganisationOf(tx, old); err != nil {
+		return nil, err
+	}
+	if err := r.inviteAppointmentOf(tx, old); err != nil {
+		return nil, err
+	}
+	if ours, err := r.issuedByParty(tx, p, row, old); err != nil {
+		return nil, err
+	} else if !ours {
+		return nil, fmt.Errorf("%s may not renew this invitation: another party issued it", p.Acting)
+	}
+	if old.Status == "used" {
+		return nil, fmt.Errorf("invitation %s is not awaiting anyone: it was used, so there is nothing to renew", old.ID)
+	}
+	if by, err := r.renewedBy(tx, old.ID); err != nil {
+		return nil, err
+	} else if by != "" {
+		return nil, fmt.Errorf("invitation %s is not awaiting anyone: it was already renewed by invitation %s", old.ID, by)
+	}
+	if req.Role != old.Role || req.Organisation != old.Organisation || req.Appointment != old.Appointment ||
+		(req.AppointmentClass != "" && req.AppointmentClass != old.AppointmentClass) {
+		return nil, fmt.Errorf("a renewal is for the same role, organisation and appointment as invitation %s; issue a new invitation instead", old.ID)
+	}
+	ren := &inviteRenewal{old: old}
+	if old.Status == "open" {
+		ren.withdraw, ren.scope, err = r.withdrawOps(tx, p, old.ID, "Renewed.", r.now())
+		if err != nil {
+			return nil, err
+		}
+	}
+	return ren, nil
+}
+
+// renewedBy names the invitation that renewed this one, if any.
+func (r *Register) renewedBy(tx *store.Tx, id string) (string, error) {
+	row, err := tx.QueryOne("SELECT id FROM `invite_renewals` WHERE renews = " + store.Lit(id))
+	if err != nil || row == nil {
+		return "", err
+	}
+	return row.Str("id"), nil
+}
+
+// inviteRenewalOf fills which invitation this one renews and which renewed it.
+func (r *Register) inviteRenewalOf(tx *store.Tx, inv *Invite) error {
+	row, err := tx.QueryOne("SELECT renews FROM `invite_renewals` WHERE id = " + store.Lit(inv.ID))
+	if err != nil {
+		return err
+	}
+	if row != nil {
+		inv.Renews = row.Str("renews")
+	}
+	inv.RenewedBy, err = r.renewedBy(tx, inv.ID)
+	return err
 }
 
 // invitesNarrowed says whether the caller invites to role by managing that
@@ -581,7 +672,7 @@ func (r *Register) CreateInvite(p *auth.Principal, role, label string, validFor 
 	)
 	err := r.st.Do(func(tx *store.Tx) error {
 		var err error
-		inv, secret, err = r.createInvite(tx, principalAuthor(p), p.Tenant, role, label, validFor, nil, nil, nil)
+		inv, secret, err = r.createInvite(tx, principalAuthor(p), p.Tenant, role, label, validFor, nil, nil, nil, nil)
 		return err
 	})
 	return inv, secret, err
@@ -603,7 +694,7 @@ func (r *Register) CreateEmailedInvite(p *auth.Principal, role string, validFor 
 	)
 	err := r.st.Do(func(tx *store.Tx) error {
 		var err error
-		inv, secret, err = r.createInvite(tx, principalAuthor(p), p.Tenant, role, "", validFor, &to, nil, nil)
+		inv, secret, err = r.createInvite(tx, principalAuthor(p), p.Tenant, role, "", validFor, &to, nil, nil, nil)
 		return err
 	})
 	return inv, secret, err
@@ -619,14 +710,15 @@ func (r *Register) BootstrapInvite(role string, validFor time.Duration) (*Invite
 	err := r.st.Do(func(tx *store.Tx) error {
 		var err error
 		inv, secret, err = r.createInvite(tx, r.systemAuthor("configure"), r.opts.Tenant, role,
-			"First administrator", validFor, nil, nil, nil)
+			"First administrator", validFor, nil, nil, nil, nil)
 		return err
 	})
 	return inv, secret, err
 }
 
 func (r *Register) createInvite(tx *store.Tx, author model.Author, tenant, role, label string,
-	validFor time.Duration, to *InviteRecipient, org *inviteOrganisation, appt *inviteAppointment) (*Invite, string, error) {
+	validFor time.Duration, to *InviteRecipient, org *inviteOrganisation, appt *inviteAppointment,
+	ren *inviteRenewal) (*Invite, string, error) {
 	spec := r.pk.Model().Role(role)
 	if role == "" && org != nil {
 		spec = &auth.RoleSpec{Name: "", Title: "member of organisation " + org.key}
@@ -711,9 +803,27 @@ func (r *Register) createInvite(tx *store.Tx, author model.Author, tenant, role,
 		}
 		ops = append(ops, more...)
 	}
+	if ren != nil {
+		// One commit renews: the old invitation, withdrawn if it was still
+		// open, and the new one, linked both ways.
+		inv.Renews = ren.old.ID
+		ops = append(append(ops, ren.withdraw...), model.WriteOp{
+			Table: "invite_renewals", Key: map[string]any{"id": inv.ID},
+			Values: map[string]any{"renews": ren.old.ID, "txid": model.TxIDPlaceholder},
+		})
+		env.Refs = append(env.Refs, inviteRef(ren.old.ID))
+		renews := fmt.Sprintf("It renews invitation %s, which was %s.", ren.old.ID, ren.old.Status)
+		if ren.withdraw != nil {
+			renews = fmt.Sprintf("It renews invitation %s, withdrawn by the same commit.", ren.old.ID)
+		}
+		env.Message += "\n" + renews
+	}
 	_, err := r.commit(tx, env, ops)
 	if err != nil {
 		return nil, "", err
+	}
+	if ren != nil && ren.scope != "" {
+		r.ring.Forget(ren.scope)
 	}
 	return inv, secret, nil
 }
@@ -798,6 +908,9 @@ func (r *Register) Invites(p *auth.Principal) ([]*Invite, error) {
 				return err
 			}
 			if err := r.inviteRevocationOf(tx, inv); err != nil {
+				return err
+			}
+			if err := r.inviteRenewalOf(tx, inv); err != nil {
 				return err
 			}
 			ours, err := r.issuedByParty(tx, p, row, inv)

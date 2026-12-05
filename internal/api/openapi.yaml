@@ -285,6 +285,9 @@ paths:
                 appointment_class:
                   type: string
                   description: The appointment class, when several give the role.
+                renews:
+                  type: string
+                  description: The invitation this one replaces. The caller's party must have issued it; it must not have been used or renewed already; and this one must be for the same role, organisation and appointment. An open one is withdrawn by the same transaction. The new invitation lists renews, the old one renewed_by. The address is given again, as for any emailed invitation.
       responses:
         "200":
           description: Issued. An emailed invitation reports email as sent, or as failed with email_error and the link to pass on; the link is not served once the email has gone.

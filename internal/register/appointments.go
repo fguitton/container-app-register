@@ -244,7 +244,7 @@ func (r *Register) inviteToAppointment(tx *store.Tx, p *auth.Principal, req Invi
 		return nil, "", err
 	}
 	return r.createInvite(tx, principalAuthor(p), p.Tenant, req.Role, req.Label, req.ValidFor, req.To, nil,
-		&inviteAppointment{class: a.Class, key: req.Appointment})
+		&inviteAppointment{class: a.Class, key: req.Appointment}, req.renewal)
 }
 
 // appointmentOpen refuses an appointment that has ended, that gives
