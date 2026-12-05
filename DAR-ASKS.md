@@ -1,0 +1,53 @@
+# DAR asks: proposed register changes
+
+Working proposals for the register changes the DAR (Data Asset Register)
+redesign asks for, after the walkthrough of 3 December 2026. Each ask is
+one commit on `feat/dar-api-asks`, cut from `v0.3.50` (the version the DAR
+web app pins), so each can be reviewed, discussed and taken or left on its
+own. **Nothing here is pushed or sent to Privasys yet.**
+
+Sources, in the DAR repository under
+`docs/design/directions/walkthrough-2026-12/spec/`: `register.md` (the asks
+RG1–RG20), `register-feasibility.md` (fit, size, suggested order, what not
+to ask), `decisions.md` and `questions-for-the-client.md` (the client
+decisions D…, with their defaults), `api-revisit.md` (the web app changes
+C… each ask unlocks), `security-drafts/RG10.md` and `RG12.md`.
+
+Rules followed:
+- One ask per commit; `go test ./...` passes after each.
+- Where an ask depends on a client decision, the commit implements the
+  recorded **default** and keeps the choice in one place (a permission the
+  pack grants, a constant), so the other option is a small change.
+- `DEVIATION:` marks, in the commit body and below, where the register can
+  reasonably offer something materially different from what the spec
+  agreed, to evaluate with the client.
+- RG10 and RG12 are access-control concerns. The register's `SECURITY.md`
+  asks that such gaps go to Privasys privately (security@privasys.org), not
+  in a public issue. Their commits here are proposals for that private
+  thread.
+
+## Status
+
+| Ask | What | Commit | API added | Decision default taken | Unlocks (web app) | Status | Deviation |
+|---|---|---|---|---|---|---|---|
+| RG1 | Members read their organisation's people | `feat(organisations): Let every member read their organisation's people` | `GET /api/v1/organisations/{key}/members` open to every member of the organisation (read only); new permission `organisation_members` (every organisation, read only) | D3 = A (the office reads only its own people): the register offers `organisation_members`, and the DAR pack does not grant it until D3 says B/C (PK13) | C3.6, C3.15, C3.17, C4.8, C4.11, C9.12; C2.12, C5.10, C7.11 also wait on RG2 | Proposed | — |
+
+## Relation to the work-list branches (RG19)
+
+RG8, RG9 and RG11, and RG19 as a whole, are on `feat/work-list-apis`
+(5f67995) and its two siblings, `feat/needs-action-work-list` and
+`feat/scoped-history-and-name-search`. They are DAR-authored (30 November
+2026), unreviewed, and not redone here. See the section at the end once
+filled in.
+
+## Not asked
+
+- RG2 option C (keep finished invitations' addresses): against a stated
+  register rule (`invite_mail.go`: "nothing of the address remains").
+  Renewal retypes the address for now; a two-step expiry is a question for
+  the client's privacy lead first.
+- RG3 part 3 (delivery tracking): a failed send is already reported at
+  sending (`"email": "failed"`); bounces are a follow-up with the client.
+- RG6: dropped (D4 settled; the pack re-declares the workflows, PK12).
+- RG18: a pack change first (an anchor to a seat record); a sealed
+  per-person reference only if still wanted after D43.
