@@ -31,6 +31,7 @@ Rules followed:
 | Ask | What | Commit | API added | Decision default taken | Unlocks (web app) | Status | Deviation |
 |---|---|---|---|---|---|---|---|
 | RG1 | Members read their organisation's people | `feat(organisations): Let every member read their organisation's people` | `GET /api/v1/organisations/{key}/members` open to every member of the organisation (read only); new permission `organisation_members` (every organisation, read only) | D3 = A (the office reads only its own people): the register offers `organisation_members`, and the DAR pack does not grant it until D3 says B/C (PK13) | C3.6, C3.15, C3.17, C4.8, C4.11, C9.12; C2.12, C5.10, C7.11 also wait on RG2 | Proposed | — |
+| RG7 | Names for a draft's `created_by`/`updated_by` and an invitation's `created_by` | `feat(members): Name who saved a draft and who issued an invitation` | `created_by_display`, `updated_by_display` on `GET /api/v1/drafts` and `GET /api/v1/drafts/{id}`; `created_by_display` on `GET /api/v1/invites` (issuing party and cleared oversight, as `used_by_display`); `Register.DisplayNames` | — | C4.9, C8.13 | Proposed. When RG19's paged drafts list lands, it takes the same `withNames` | — |
 
 ## Relation to the work-list branches (RG19)
 
