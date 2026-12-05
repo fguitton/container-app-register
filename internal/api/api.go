@@ -192,6 +192,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/invites", s.wrap(s.listInvites))
 	mux.HandleFunc("POST /api/v1/invites", s.wrap(s.createInvite))
 	mux.HandleFunc("DELETE /api/v1/invites/{id}", s.wrap(s.revokeInvite))
+	mux.HandleFunc("POST /api/v1/invites/{id}/remind", s.wrap(s.remindInvite))
 	mux.HandleFunc("GET /api/v1/members", s.wrap(s.listMembers))
 	mux.HandleFunc("POST /api/v1/organisations", s.wrap(s.recordOrganisation))
 	mux.HandleFunc("GET /api/v1/organisations/{key}/members", s.wrap(s.organisationMembers))
@@ -556,6 +557,8 @@ func classify(err error) (int, string) {
 		strings.HasPrefix(text, "no transaction"), strings.HasPrefix(text, "no retention policy"),
 		strings.HasPrefix(text, "no key for scope"):
 		return http.StatusNotFound, ""
+	case strings.Contains(text, "reminded less than a day ago"):
+		return http.StatusTooManyRequests, ""
 	case strings.Contains(text, "already registered"), strings.Contains(text, "already been erased"),
 		strings.Contains(text, "is not awaiting"), strings.Contains(text, "is not waiting"),
 		strings.Contains(text, "is the only member"):

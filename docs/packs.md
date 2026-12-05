@@ -298,6 +298,14 @@ carries `revoked_at`, `revoked_by` and `revoked_reason`, and
 carries the reason in its body and relates to `invite:<id>`. The reason is
 kept for good and cannot be erased: say why without naming anyone.
 Invitations withdrawn before these were kept carry none of them.
+
+An emailed invitation carries `reminded_at`, when the person was last
+reminded: by the register, seven days after it was sent, or by hand. The
+party that issued it may send a reminder by hand while it is open,
+`POST /api/v1/invites/{id}/remind`, at most once a day counting the
+register's own; the reminder is recorded (`invite.remind`, the person as
+author) only once the sender has taken it. One sent by hand before the
+seventh day stands in for the register's.
 `GET /api/v1/organisations/{key}/members` carries each person's recorded
 name as `display`.
 

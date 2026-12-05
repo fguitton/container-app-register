@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Privasys/container-app-register/internal/auth"
 	"github.com/Privasys/container-app-register/internal/byok"
 	"github.com/Privasys/container-app-register/internal/model"
 	"github.com/Privasys/container-app-register/internal/store"
@@ -16,6 +17,11 @@ import (
 // RemindAfter is how long an invitation waits unanswered before the
 // person is reminded of it.
 const RemindAfter = 7 * 24 * time.Hour
+
+// RemindAgainAfter is how long after a reminder, sent by hand or by the
+// register, the issuing party may send another by hand: a reminder must not
+// become a way to write to someone over and over.
+const RemindAgainAfter = 24 * time.Hour
 
 // InviteRecipient is who an emailed invitation is for. Everything the
 // register persists is a ledger entry, so this is sealed under a key of
@@ -133,6 +139,7 @@ func (r *Register) inviteeOf(tx *store.Tx, inv *Invite) error {
 		return err
 	}
 	inv.Emailed = true
+	inv.RemindedAt = row.Int("reminded_at")
 	if inv.Status != "open" {
 		return nil
 	}
@@ -180,15 +187,107 @@ func (r *Register) InviteReminders() ([]InviteReminder, error) {
 // MarkReminded records that a reminder went out, so it goes out once.
 func (r *Register) MarkReminded(id string) error {
 	return r.st.Do(func(tx *store.Tx) error {
-		at := r.now()
-		_, err := r.commit(tx, model.Envelope{
-			Kind: model.KindInviteRemind, Tenant: r.opts.Tenant, Author: r.systemAuthor("Reminders"), Timestamp: at,
-			Message: clip("Remind the person invited by invitation "+id, model.MaxSummary),
-		}, []model.WriteOp{{
-			Table: "invite_recipients", Key: map[string]any{"id": id}, Values: map[string]any{"reminded_at": at},
-		}})
+		_, err := r.markReminded(tx, r.systemAuthor("Reminders"), r.opts.Tenant, id, "")
 		return err
 	})
+}
+
+func (r *Register) markReminded(tx *store.Tx, author model.Author, tenant, id, body string) (*model.Transaction, error) {
+	at := r.now()
+	return r.commit(tx, model.Envelope{
+		Kind: model.KindInviteRemind, Tenant: tenant, Author: author, Timestamp: at,
+		Message: composeMessage(clip("Remind the person invited by invitation "+id, model.MaxSummary), body),
+		Refs:    []model.Ref{{Type: model.RefRelates, Target: "invite:" + id}},
+	}, []model.WriteOp{{
+		Table: "invite_recipients", Key: map[string]any{"id": id}, Values: map[string]any{"reminded_at": at},
+	}})
+}
+
+// ManualReminder opens an invitation for a reminder its issuing party sends
+// by hand: theirs, open, emailed, its recipient still readable, and not
+// reminded in the last RemindAgainAfter. Nothing is recorded: the caller
+// sends the reminder, then records it with RecordManualReminder, so a send
+// that fails leaves reminded_at where it was.
+func (r *Register) ManualReminder(p *auth.Principal, id string) (*InviteReminder, error) {
+	var out *InviteReminder
+	err := r.st.Do(func(tx *store.Tx) error {
+		inv, row, err := r.remindable(tx, p, id)
+		if err != nil {
+			return err
+		}
+		to, readable, err := r.openRecipient(tx, row)
+		if err != nil {
+			return err
+		}
+		if !readable {
+			return fmt.Errorf("invitation %s is not awaiting anyone: who it was for is no longer kept", id)
+		}
+		out = &InviteReminder{Invite: inv, To: to}
+		return nil
+	})
+	return out, err
+}
+
+// RecordManualReminder records a reminder the issuing party sent by hand,
+// with the person as its author, after checking again what ManualReminder
+// checked. It answers the invitation as listed.
+func (r *Register) RecordManualReminder(p *auth.Principal, id string) (*Invite, *model.Transaction, error) {
+	var (
+		inv *Invite
+		txn *model.Transaction
+	)
+	err := r.st.Do(func(tx *store.Tx) error {
+		var err error
+		if inv, _, err = r.remindable(tx, p, id); err != nil {
+			return err
+		}
+		if txn, err = r.markReminded(tx, principalAuthor(p), p.Tenant, id, "Sent by hand by the party that issued it."); err != nil {
+			return err
+		}
+		inv.RemindedAt = txn.Envelope.Timestamp
+		return nil
+	})
+	return inv, txn, err
+}
+
+// remindable checks that the caller may remind the person an invitation is
+// for now, and returns it with its sealed recipient row.
+func (r *Register) remindable(tx *store.Tx, p *auth.Principal, id string) (*Invite, store.Row, error) {
+	row, err := tx.QueryOne("SELECT * FROM `invites` WHERE id = " + store.Lit(id) + " AND tenant = " + store.Lit(p.Tenant))
+	if err != nil {
+		return nil, nil, err
+	}
+	if row == nil {
+		return nil, nil, fmt.Errorf("no such invitation")
+	}
+	inv := r.decodeInvite(row)
+	if err := r.inviteOrganisationOf(tx, inv); err != nil {
+		return nil, nil, err
+	}
+	if err := r.inviteAppointmentOf(tx, inv); err != nil {
+		return nil, nil, err
+	}
+	if ours, err := r.issuedByParty(tx, p, row, inv); err != nil {
+		return nil, nil, err
+	} else if !ours {
+		return nil, nil, fmt.Errorf("%s may not send a reminder for this invitation: another party issued it", p.Acting)
+	}
+	if inv.Status != "open" {
+		return nil, nil, fmt.Errorf("invitation %s is not awaiting anyone: it is %s", id, inv.Status)
+	}
+	recipient, err := tx.QueryOne("SELECT * FROM `invite_recipients` WHERE id = " + store.Lit(id))
+	if err != nil {
+		return nil, nil, err
+	}
+	if recipient == nil {
+		return nil, nil, fmt.Errorf("invitation %s was issued as a link, not by email: there is nobody to remind", id)
+	}
+	inv.Emailed, inv.RemindedAt = true, recipient.Int("reminded_at")
+	if last := inv.RemindedAt; last != 0 && r.now() < last+int64(RemindAgainAfter.Seconds()) {
+		return nil, nil, fmt.Errorf("invitation %s was reminded less than a day ago; try again after %s",
+			id, time.Unix(last+int64(RemindAgainAfter.Seconds()), 0).UTC().Format(time.RFC3339))
+	}
+	return inv, recipient, nil
 }
 
 // ForgetExpiredRecipients destroys the recipient of every invitation

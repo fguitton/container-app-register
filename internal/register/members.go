@@ -69,6 +69,9 @@ type Invite struct {
 	// it is finished the recipient is destroyed and To is absent.
 	Emailed bool          `json:"emailed,omitempty"`
 	To      *InviteeShown `json:"to,omitempty"`
+	// RemindedAt is when the person was last reminded, by the register's
+	// day-7 reminder or by hand; absent when never.
+	RemindedAt int64 `json:"reminded_at,omitempty"`
 	// IssuedUnder is the role the invitation was issued under; "system"
 	// for one the register issued itself.
 	IssuedUnder string `json:"issued_under,omitempty"`

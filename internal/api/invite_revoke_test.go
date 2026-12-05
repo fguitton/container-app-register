@@ -44,3 +44,18 @@ func TestAWithdrawalSaysWhy(t *testing.T) {
 		}
 	}
 }
+
+// Without a sender, a reminder by hand is refused and nothing is recorded.
+func TestAReminderNeedsASender(t *testing.T) {
+	ts, srv, reg := newTestServer(t)
+	srv.TrustSession = true
+	if _, err := reg.BootstrapMember("sub-olga", "operator"); err != nil {
+		t.Fatal(err)
+	}
+	srv.Ready(reg, auth.DevVerifier{})
+	_, out := call(t, ts, http.MethodPost, "/api/v1/invites", "sub-olga", `{"role":"insurer"}`)
+	id := out["invite"].(map[string]any)["id"].(string)
+	if status, out := call(t, ts, http.MethodPost, "/api/v1/invites/"+id+"/remind", "sub-olga", ""); status != http.StatusBadRequest {
+		t.Errorf("a reminder with no sender: %d %v", status, out)
+	}
+}

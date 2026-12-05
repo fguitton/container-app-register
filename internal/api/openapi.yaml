@@ -256,7 +256,7 @@ paths:
       summary: The invitations the caller's party issued (under the role it acts in, or, for an organisation's administrator, by the organisation's own people into it); every invitation, read only, with the invitations permission
       responses:
         "200":
-          description: OK. Each carries issued_under, its organisation, and while open the organisation_roles joining gives; a used one carries used_by_display; to the issuing party and a cleared overseer, created_by_display names who issued it. An emailed invitation carries emailed true; while it is open it also carries to {name, email, organisation}, opened from the sealed recipient, shown to the issuing party and to an overseer cleared for personal data. Once it is used, withdrawn or expired the recipient is destroyed and to is absent.
+          description: OK. Each carries issued_under, its organisation, and while open the organisation_roles joining gives; a used one carries used_by_display; to the issuing party and a cleared overseer, created_by_display names who issued it. An emailed invitation carries emailed true; while it is open it also carries to {name, email, organisation}, opened from the sealed recipient, shown to the issuing party and to an overseer cleared for personal data. Once it is used, withdrawn or expired the recipient is destroyed and to is absent. An emailed invitation carries reminded_at once the person has been reminded, by the register or by hand.
     post:
       tags: [Membership]
       summary: Issue a single-use invitation; the link is returned once
@@ -307,6 +307,20 @@ paths:
                 reason: { type: string, maxLength: 255 }
       responses:
         "200": { description: Withdrawn }
+
+  /api/v1/invites/{id}/remind:
+    post:
+      tags: [Membership]
+      summary: Send the person an emailed invitation is for a reminder now
+      description: For the party that issued the invitation, while it is open and its recipient is still kept; at most one reminder a day, counting the register's own day-7 reminder. The reminder is recorded (invite.remind, with the caller as author) only once the sender has taken it. A reminder sent by hand before day 7 stands in for the automatic one.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Sent and recorded; the invitation with its new reminded_at, and the transaction }
+        "400": { description: No sender configured, the sender refused the message, or the invitation was issued as a link }
+        "403": { description: Another party issued it }
+        "409": { description: The invitation is used, withdrawn or expired }
+        "429": { description: Reminded less than a day ago }
 
   /api/v1/invites/{id}/check:
     post:

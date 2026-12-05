@@ -501,6 +501,28 @@ func (s *Server) revokeInvite(req *request) (any, error) {
 	return map[string]any{"transaction": txn}, nil
 }
 
+// remindInvite sends the person an invitation is for a reminder now, at the
+// issuing party's request. The reminder is recorded only once it has gone,
+// so a sender that refuses it leaves reminded_at where it was and says why.
+func (s *Server) remindInvite(req *request) (any, error) {
+	mailer := s.Mailer.Load()
+	if mailer == nil {
+		return nil, errors.New("this register has no email sender configured; it cannot send a reminder")
+	}
+	due, err := req.reg.ManualReminder(req.p, req.r.PathValue("id"))
+	if err != nil {
+		return nil, err
+	}
+	if err := mailer.SendInvitation(context.WithoutCancel(req.r.Context()), s.InvitationEmail(req.reg, due.Invite, due.To, true)); err != nil {
+		return nil, fmt.Errorf("the reminder was not sent: %w", err)
+	}
+	inv, txn, err := req.reg.RecordManualReminder(req.p, due.Invite.ID)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"invite": inv, "transaction": txn}, nil
+}
+
 type inviteSecret struct {
 	Secret string `json:"secret"`
 }
