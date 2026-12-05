@@ -50,6 +50,10 @@ type Pack struct {
 	// Proposals says who besides its deciders and parties reads a proposal
 	// and its documents.
 	Proposals *Proposals `json:"proposals,omitempty"`
+	// WorkCounts names, per role, the records that count as work waiting
+	// for it, beside the proposals it decides: the DAR's open party tasks,
+	// for instance.
+	WorkCounts []*WorkCount `json:"work_counts,omitempty"`
 
 	classByName    map[string]*Class
 	workflowByName map[string]*Workflow
@@ -550,6 +554,9 @@ func (p *Pack) validate() error {
 	if err := p.validateScopes(); err != nil {
 		return fmt.Errorf("pack: %w", err)
 	}
+	if err := p.validateWorkCounts(); err != nil {
+		return fmt.Errorf("pack: %w", err)
+	}
 	return nil
 }
 
@@ -688,4 +695,32 @@ type Proposals struct {
 // record read the proposal and its documents too.
 func (p *Pack) ProposalsReadByRecordReaders() bool {
 	return p != nil && p.Proposals != nil && p.Proposals.RecordReaders
+}
+
+// WorkCount is records of one class that count as work waiting for a role:
+// those with the status and projected values given, within the role's
+// scope. Only a role that reads the class counts them.
+type WorkCount struct {
+	Role   string            `json:"role"`
+	Name   string            `json:"name"`
+	Class  string            `json:"class"`
+	Status string            `json:"status,omitempty"`
+	Match  map[string]string `json:"match,omitempty"`
+}
+
+func (p *Pack) validateWorkCounts() error {
+	seen := map[string]bool{}
+	for i, w := range p.WorkCounts {
+		if p.model.Role(w.Role) == nil {
+			return fmt.Errorf("work_counts[%d]: no role named %q", i, w.Role)
+		}
+		if p.classByName[w.Class] == nil {
+			return fmt.Errorf("work_counts[%d]: no class named %q", i, w.Class)
+		}
+		if w.Name == "" || seen[w.Role+"/"+w.Name] {
+			return fmt.Errorf("work_counts[%d]: each count of a role needs a name of its own", i)
+		}
+		seen[w.Role+"/"+w.Name] = true
+	}
+	return nil
 }

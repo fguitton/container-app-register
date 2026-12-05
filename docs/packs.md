@@ -133,6 +133,18 @@ The explorer reads the proposal, whose clear fields it already reads in the log,
 
 A proposal names as `evidence` only a document its proposer may name: one they, or an organisation they belong to, uploaded (each upload is noted beside the document on the sealed volume, never in the ledger), or one already named by a proposal they read as a decider or party, or by an approved proposal whose record they read. Otherwise it is refused with `may not name document …: upload it first`, the same whether the document exists or not. A register that keeps no documents records digests as before.
 
+### Work waiting for each role
+
+`GET /api/v1/me/work-counts` tells a person who holds several roles how much waits under each before they switch: `{"roles": [{"role", "waiting", "review", "records"}], "counterparty"}`, computed for each held role as if acting in it. `review` counts the proposals awaiting a decision in the workflows the role decides (less the person's own where the workflow asks for `independence`). `records` counts what the pack names as that role's work, within its scope:
+
+```json
+"work_counts": [
+  { "role": "council_member", "name": "party_tasks", "class": "party_task", "match": { "state": "open" } }
+]
+```
+
+`status` and `match` (projected properties) filter as on a list; a role that does not read the class counts none; each count stops at 1000. `waiting` is their sum. `counterparty` counts proposals waiting on the person's own answer, whatever role they act in. Counts only: nothing about the items.
+
 ### Conditions
 
 ```json
