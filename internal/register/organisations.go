@@ -150,6 +150,9 @@ type OrganisationMember struct {
 	Roles []string `json:"roles"`
 	// Display is the person's recorded name.
 	Display string `json:"display,omitempty"`
+	// Email is the address the person's identity provider asserted, shown
+	// only where seesMemberEmails allows.
+	Email string `json:"email,omitempty"`
 }
 
 // OrganisationMembers lists the people of an organisation, to read: for its
@@ -170,16 +173,43 @@ func (r *Register) OrganisationMembers(p *auth.Principal, organisation string) (
 		if err != nil {
 			return err
 		}
+		emails, err := r.seesMemberEmails(tx, p, organisation)
+		if err != nil {
+			return err
+		}
 		for _, a := range affs {
 			roles, err := r.rolesOf(tx, p.Tenant, a.Sub)
 			if err != nil {
 				return err
 			}
-			out = append(out, OrganisationMember{Affiliation: a, Roles: roles, Display: names[a.Sub]})
+			m := OrganisationMember{Affiliation: a, Roles: roles, Display: names[a.Sub]}
+			if emails {
+				profile, err := r.profileIn(tx, a.Sub)
+				if err != nil {
+					return err
+				}
+				m.Email = profile.Email
+			}
+			out = append(out, m)
 		}
 		return nil
 	})
 	return out, err
+}
+
+// seesMemberEmails says whether the caller reads the emails of an
+// organisation's people: the pack shows them (organisations.member_emails),
+// the caller is cleared for personal data, and either administers the
+// organisation or holds member_emails. The email is the profile the
+// register already holds; erasing the profile removes it here too.
+func (r *Register) seesMemberEmails(tx *store.Tx, p *auth.Principal, organisation string) (bool, error) {
+	if !r.pk.ShowsMemberEmails() || !p.PII {
+		return false, nil
+	}
+	if p.Can(auth.PermMemberEmails) {
+		return true, nil
+	}
+	return r.isOrganisationAdmin(tx, p.Tenant, p.Sub, organisation)
 }
 
 // mayReadMembers admits whoever may read an organisation's people: a person
