@@ -74,8 +74,8 @@ func TestARenewalIsLinkedToTheInvitationItReplaces(t *testing.T) {
 	}
 
 	// Another party's, a used one, or a different invitation: refused.
-	// "Another party" is issuedByParty's: today a role, so a second firm
-	// holding police is not one until RG12 makes the firm part of it.
+	// (A second firm holding police is another party too:
+	// TestTwoFirmsOfOneRoleAreTwoParties.)
 	h.tick()
 	_, _, err = h.reg.Invite(operator, register.InviteRequest{Organisation: "ORG-NORTH", Renews: second.ID})
 	refused(t, "another party renewing", err)

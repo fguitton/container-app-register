@@ -267,14 +267,25 @@ not load.
 ### Who sees an invitation
 
 Each party sees the invitations it issued, and only those.
-`GET /api/v1/invites` lists, and `DELETE /api/v1/invites/{id}` withdraws,
-the invitations issued under the role the caller acts in: a fleet operator
-sees what fleet operators issued, whoever it was for. An organisation's
-administrator also sees and withdraws the invitations its own people issued
-into the organisation, a fellow administrator's included; an invitation the
-operator issued into the fleet stays the operator's. The issuing role is the
-author's role on the invitation's transaction, so this covers invitations
-issued before the rule.
+`GET /api/v1/invites` lists, and `DELETE /api/v1/invites/{id}` withdraws
+(as do renewing and reminding by hand), the invitations its party issued. A
+party is the role the caller acts in, and:
+
+- when the caller holds that role through an organisation, that
+  organisation too: two fleet operators of different firms are two
+  parties, and each sees only what its own firm's people issued, whoever
+  it was for; colleagues of one firm, administrators or not, are one party;
+- for an invitation to an appointment, an appointment record within the
+  caller's scope, as when it was issued.
+
+A role held personally, by people of no organisation, is one party, as
+before. An organisation's administrator also sees and withdraws the
+invitations its own people issued into the organisation, a fellow
+administrator's included; an invitation the operator issued into the fleet
+stays the operator's. The issuing role, and the organisation its author
+acted for, are read from the invitation's transaction (`author.organisation`),
+so this covers invitations issued before the rule; for a transaction that
+recorded no organisation, the issuer's one current organisation stands in.
 
 A role with the `invitations` permission lists every invitation of the
 register, and withdraws none: oversight of who is being let in. Who an open

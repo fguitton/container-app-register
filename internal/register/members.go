@@ -9,6 +9,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -615,22 +616,37 @@ func (r *Register) invitesNarrowed(tx *store.Tx, p *auth.Principal, role string,
 	return !slices.ContainsFunc(held, func(h string) bool { return !p.ManagesRole(h) }), nil
 }
 
-// issuedByParty says whether the caller's party issued an invitation: it
-// was issued under the role the caller acts in, or the caller administers
-// the organisation it brings its person into and the person who issued it
-// belongs to that organisation. The role is the issuing transaction's
-// author's, so invitations issued before this rule are covered too. It
-// fills inv.IssuedUnder.
+// issuedByParty says whether the caller's party issued an invitation. A
+// party is the role the caller acts in, and:
+//   - when the caller holds that role through an organisation, the
+//     organisation too: two firms holding one role are two parties;
+//   - for an invitation to an appointment, an appointment record within
+//     the caller's scope, the check made when one is issued.
+//
+// An organisation's administrator is also the party of the invitations its
+// own people issued into it. The role, and the organisation the issuer acted
+// for, are the issuing transaction's author's, so invitations issued before
+// this rule are covered too; for a transaction that recorded no
+// organisation, the issuer's single current one stands in. It fills
+// inv.IssuedUnder.
 func (r *Register) issuedByParty(tx *store.Tx, p *auth.Principal, row store.Row, inv *Invite) (bool, error) {
-	issued, err := tx.QueryOne("SELECT author_role FROM `transactions` WHERE txid = " + store.Lit(row.Str("txid")))
+	issued, err := tx.QueryOne("SELECT author_role, envelope FROM `transactions` WHERE txid = " + store.Lit(row.Str("txid")))
 	if err != nil {
 		return false, err
 	}
+	issuerOrg := ""
 	if issued != nil {
 		inv.IssuedUnder = issued.Str("author_role")
+		var env model.Envelope
+		if err := json.Unmarshal(issued.Bytes("envelope"), &env); err == nil {
+			issuerOrg = env.Author.Organisation
+		}
 	}
 	if inv.IssuedUnder != "" && inv.IssuedUnder == p.Acting {
-		return true, nil
+		ours, err := r.sameParty(tx, p, inv, issuerOrg)
+		if ours || err != nil {
+			return ours, err
+		}
 	}
 	if inv.Organisation == "" {
 		return false, nil
@@ -642,6 +658,64 @@ func (r *Register) issuedByParty(tx *store.Tx, p *auth.Principal, row store.Row,
 	member, err := tx.QueryOne("SELECT sub FROM `affiliations` WHERE tenant = " + store.Lit(p.Tenant) +
 		" AND sub = " + store.Lit(inv.CreatedBy) + " AND organisation = " + store.Lit(inv.Organisation))
 	return member != nil, err
+}
+
+// sameParty decides, for an invitation issued under the caller's acting
+// role, whether the caller is of the party that issued it (see
+// issuedByParty).
+func (r *Register) sameParty(tx *store.Tx, p *auth.Principal, inv *Invite, issuerOrg string) (bool, error) {
+	firm, err := r.actingFirm(tx, p.Tenant, p.Sub, p.Acting)
+	if err != nil {
+		return false, err
+	}
+	if firm != "" {
+		if issuerOrg == "" {
+			if issuerOrg, err = r.singleOrganisation(tx, p.Tenant, inv.CreatedBy); err != nil {
+				return false, err
+			}
+		}
+		if issuerOrg != firm {
+			return false, nil
+		}
+	}
+	if inv.Appointment != "" {
+		class := r.pk.Class(inv.AppointmentClass)
+		if class == nil {
+			return false, nil
+		}
+		obj, err := tx.QueryOne("SELECT id FROM `objects` WHERE tenant = " + store.Lit(p.Tenant) +
+			" AND class = " + store.Lit(class.Name) + " AND natural_key = " + store.Lit(inv.Appointment))
+		if err != nil || obj == nil {
+			return false, err
+		}
+		return r.checkScope(tx, p, class, obj.Str("id")) == nil, nil
+	}
+	return true, nil
+}
+
+// actingFirm is the organisation through which a person holds a role: their
+// single organisation, when it holds the role. "" when they hold it
+// personally, or belong to several organisations.
+func (r *Register) actingFirm(tx *store.Tx, tenant, sub, role string) (string, error) {
+	org, err := r.singleOrganisation(tx, tenant, sub)
+	if err != nil || org == "" {
+		return "", err
+	}
+	held, err := r.organisationRolesIn(tx, tenant, org)
+	if err != nil || !slices.Contains(held, role) {
+		return "", err
+	}
+	return org, nil
+}
+
+// singleOrganisation is the organisation a person belongs to, when they
+// belong to exactly one, as commit records who an author acted for.
+func (r *Register) singleOrganisation(tx *store.Tx, tenant, sub string) (string, error) {
+	affs, err := r.affiliationsIn(tx, tenant, sub)
+	if err != nil || len(affs) != 1 {
+		return "", err
+	}
+	return affs[0].Organisation, nil
 }
 
 // invitesThrough says whether a pack's invitation rule lets the caller
@@ -965,6 +1039,9 @@ func (r *Register) RevokeInvite(p *auth.Principal, id, reason string) (*model.Tr
 		}
 		inv := r.decodeInvite(row)
 		if err := r.inviteOrganisationOf(tx, inv); err != nil {
+			return err
+		}
+		if err := r.inviteAppointmentOf(tx, inv); err != nil {
 			return err
 		}
 		if ours, err := r.issuedByParty(tx, p, row, inv); err != nil {
