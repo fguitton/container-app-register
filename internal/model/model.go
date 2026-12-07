@@ -322,6 +322,10 @@ type Task struct {
 	// ProposerActor is who filed the proposal, by name, for a reader whose
 	// role is shown who acted.
 	ProposerActor *Actor `json:"proposer_actor,omitempty"`
+	// ProposerName and DecidedByName name the proposer and the decider,
+	// from their sealed profiles, for the same readers: names only.
+	ProposerName  string `json:"proposer_name,omitempty"`
+	DecidedByName string `json:"decided_by_name,omitempty"`
 }
 
 // Actor is the person behind one change, for a role cleared to see who

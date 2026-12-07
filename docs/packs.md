@@ -229,7 +229,8 @@ history entry and a transaction carry it as `actor`; the log as
 wrote also carries `proposer_actor`: who filed what was approved, beside
 who decided it (or nobody, when it was approved under policy). A proposal
 it may read, on `GET /api/v1/tasks` and `GET /api/v1/tasks/{id}`, carries
-`proposer_actor` too: who filed it, before anyone decides. Without the flag a change names its author
+`proposer_actor` too: who filed it, before anyone decides, and
+`proposer_name` and `decided_by_name`, names only. Without the flag a change names its author
 by subject and role only, which is all a transaction ever holds: a name
 in it could not be erased. When a person's profile is erased, their
 changes go back to naming a subject. Changes the register makes on its

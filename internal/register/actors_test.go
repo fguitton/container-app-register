@@ -199,3 +199,43 @@ func TestAProposalNamesWhoFiledIt(t *testing.T) {
 		t.Errorf("a role that does not see actors reads %+v", own.ProposerActor)
 	}
 }
+
+// A decided proposal names, by name only, who filed it and who decided it,
+// to a reader whose role sees actors, in the list and on its own.
+func TestADecidedProposalNamesItsProposerAndDecider(t *testing.T) {
+	h := newHarnessWith(t, t.TempDir(), carPackWithActors(t))
+	for sub, name := range map[string]string{"clerk-1": "Ada North", "registrar-1": "Rhea Registrar"} {
+		if _, err := h.reg.SeeIdentity(sub, sub+"@example.org", name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := fileFirstRegistration(t, h, "clerk-1")
+	registrar := h.principal("registrar-1", "registrar")
+	h.tick()
+	if _, err := h.reg.Decide(registrar, id, register.Decision{Approve: false, Reason: "Not stolen."}); err != nil {
+		t.Fatal(err)
+	}
+	task, err := h.reg.Task(registrar, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.ProposerName != "Ada North" || task.DecidedByName != "Rhea Registrar" {
+		t.Errorf("names: proposer %q, decider %q", task.ProposerName, task.DecidedByName)
+	}
+	list, err := h.reg.Tasks(registrar, "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, listed := range list {
+		if listed.ID == id && (listed.ProposerName != "Ada North" || listed.DecidedByName != "Rhea Registrar") {
+			t.Errorf("the list names %q and %q", listed.ProposerName, listed.DecidedByName)
+		}
+	}
+	own, err := h.reg.Task(h.principal("clerk-1", "clerk"), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if own.ProposerName != "" || own.DecidedByName != "" {
+		t.Errorf("a role that does not see actors reads %q and %q", own.ProposerName, own.DecidedByName)
+	}
+}

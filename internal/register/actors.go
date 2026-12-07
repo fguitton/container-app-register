@@ -141,8 +141,8 @@ func (r *Register) proposerActorsIn(tx *store.Tx, p *auth.Principal, txns []*mod
 }
 
 // withProposerActors names, for a caller who sees actors, the person who
-// filed each proposal: from the proposal's own transaction, as a record's
-// history names who filed each version.
+// filed each proposal (from the proposal's own transaction, as a record's
+// history names who filed each version) and, by name only, who decided it.
 func (r *Register) withProposerActors(tx *store.Tx, p *auth.Principal, tasks ...*model.Task) error {
 	if !r.seesActors(p) {
 		return nil
@@ -169,8 +169,31 @@ func (r *Register) withProposerActors(tx *store.Tx, p *auth.Principal, tasks ...
 	if err != nil {
 		return err
 	}
+	names := map[string]string{}
+	nameOf := func(sub string) (string, error) {
+		if sub == "" || sub == policySub || strings.HasPrefix(sub, "system:") {
+			return "", nil
+		}
+		if name, ok := names[sub]; ok {
+			return name, nil
+		}
+		prof, err := r.profileIn(tx, sub)
+		if err != nil {
+			return "", err
+		}
+		if !prof.Erased {
+			names[sub] = prof.Name
+		}
+		return names[sub], nil
+	}
 	for _, task := range tasks {
 		task.ProposerActor = actors[task.TxID]
+		if task.ProposerName, err = nameOf(task.ProposerSub); err != nil {
+			return err
+		}
+		if task.DecidedByName, err = nameOf(task.DecidedBy); err != nil {
+			return err
+		}
 	}
 	return nil
 }
