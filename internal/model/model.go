@@ -317,8 +317,10 @@ type Task struct {
 	// Redacted reports that the proposal's personal data was withheld:
 	// either the reader is not cleared for it, or the proposal has been
 	// decided and its key destroyed.
-	Redacted bool   `json:"redacted,omitempty"`
-	TxID     string `json:"txid,omitempty"`
+	Redacted bool `json:"redacted,omitempty"`
+	// Note is the filer's note with the proposal, in their own words.
+	Note string `json:"note,omitempty"`
+	TxID string `json:"txid,omitempty"`
 	// ProposerActor is who filed the proposal, by name, for a reader whose
 	// role is shown who acted.
 	ProposerActor *Actor `json:"proposer_actor,omitempty"`

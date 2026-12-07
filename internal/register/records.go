@@ -506,7 +506,7 @@ func (r *Register) taskScope(tenant, taskID string) string {
 // see and the half that needs a key, using the personal-data
 // annotations of whichever schema governs the payload.
 func (r *Register) sealProposal(tx *store.Tx, w *writeCtx, pii []string, taskID string,
-	payload map[string]any) ([]byte, []model.WriteOp, error) {
+	payload map[string]any, note string) ([]byte, []byte, []model.WriteOp, error) {
 
 	stored := storedPayload{Clear: map[string]any{}}
 	piiSet := map[string]bool{}
@@ -520,6 +520,7 @@ func (r *Register) sealProposal(tx *store.Tx, w *writeCtx, pii []string, taskID 
 	}
 
 	var ops []model.WriteOp
+	var noteJSON []byte
 	if len(pii) > 0 {
 		sealed := map[string]any{}
 		for _, f := range pii {
@@ -527,26 +528,92 @@ func (r *Register) sealProposal(tx *store.Tx, w *writeCtx, pii []string, taskID 
 				sealed[f] = v
 			}
 		}
-		if len(sealed) > 0 {
+		if len(sealed) > 0 || note != "" {
 			scope := r.taskScope(w.tenant, taskID)
 			dek, keyOps, err := r.ensureDEK(tx, w, scope, "task", taskID)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 			ops = append(ops, keyOps...)
-			clear, err := canon.Marshal(sealed)
-			if err != nil {
-				return nil, nil, err
+			if len(sealed) > 0 {
+				clear, err := canon.Marshal(sealed)
+				if err != nil {
+					return nil, nil, nil, err
+				}
+				ct, err := byok.Encrypt(dek, scope, taskID, 0, clear)
+				if err != nil {
+					return nil, nil, nil, err
+				}
+				stored.Enc = ct
 			}
-			ct, err := byok.Encrypt(dek, scope, taskID, 0, clear)
-			if err != nil {
-				return nil, nil, err
+			if note != "" {
+				// Version 1 keeps the note's ciphertext apart from the
+				// payload's, which is version 0 under the same key.
+				ct, err := byok.Encrypt(dek, scope, taskID, 1, []byte(note))
+				if err != nil {
+					return nil, nil, nil, err
+				}
+				if noteJSON, err = canon.Marshal(storedNote{Enc: ct}); err != nil {
+					return nil, nil, nil, err
+				}
 			}
-			stored.Enc = ct
+		}
+	} else if note != "" {
+		var err error
+		if noteJSON, err = canon.Marshal(storedNote{Clear: note}); err != nil {
+			return nil, nil, nil, err
 		}
 	}
 	body, err := canon.Marshal(stored)
-	return body, ops, err
+	return body, noteJSON, ops, err
+}
+
+// storedNote is a proposal's note as kept: clear, or sealed under the
+// proposal's key.
+type storedNote struct {
+	Clear string           `json:"clear,omitempty"`
+	Enc   *byok.Ciphertext `json:"enc,omitempty"`
+}
+
+// openNote reads a proposal's note, subject to the caller's clearance: a
+// sealed note is withheld, as the sealed payload is, from a reader not
+// cleared for personal data and once the proposal's key is destroyed.
+func (r *Register) openNote(tx *store.Tx, p *auth.Principal, task *model.Task) error {
+	row, err := tx.QueryOne("SELECT note FROM `task_notes` WHERE id = " + store.Lit(task.ID))
+	if err != nil || row == nil {
+		return err
+	}
+	var stored storedNote
+	if err := json.Unmarshal(row.Bytes("note"), &stored); err != nil {
+		return fmt.Errorf("register: proposal %s note: %w", task.ID, err)
+	}
+	if stored.Enc == nil {
+		task.Note = stored.Clear
+		return nil
+	}
+	if p != nil && !p.PII {
+		task.Redacted = true
+		return nil
+	}
+	scope := r.taskScope(task.Tenant, task.ID)
+	key, err := tx.QueryOne("SELECT op_wrap, destroyed_at FROM `dek_keys` WHERE scope = " + store.Lit(scope))
+	if err != nil {
+		return err
+	}
+	if key == nil || key.Int("destroyed_at") != 0 {
+		task.Redacted = true
+		return nil
+	}
+	dek, err := r.ring.UnwrapOperational(scope, key.Bytes("op_wrap"))
+	if err != nil {
+		return err
+	}
+	clear, err := byok.Decrypt(dek, stored.Enc, task.ID, 1)
+	if err != nil {
+		return fmt.Errorf("register: proposal %s note: %w", task.ID, err)
+	}
+	task.Note = string(clear)
+	return nil
 }
 
 // openProposal merges a proposal's sealed half back in, subject to the

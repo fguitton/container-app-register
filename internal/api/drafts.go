@@ -213,6 +213,8 @@ func (s *Server) submitDraft(req *request) (any, error) {
 		Revision int               `json:"revision"`
 		Evidence map[string]string `json:"evidence"`
 		Message  string            `json:"message"`
+		// Body is the filer's note, kept on the proposal.
+		Body string `json:"body"`
 	}
 	if err := decode(req.r, &in); err != nil {
 		return nil, err
@@ -242,7 +244,7 @@ func (s *Server) submitDraft(req *request) (any, error) {
 	if err := s.checkEvidence(req, evidence); err != nil {
 		return nil, err
 	}
-	out, err := req.reg.Propose(req.p, d.Workflow, register.ProposeRequest{Payload: d.Payload, Evidence: evidence, Message: in.Message})
+	out, err := req.reg.Propose(req.p, d.Workflow, register.ProposeRequest{Payload: d.Payload, Evidence: evidence, Message: in.Message, Body: in.Body})
 	if err != nil {
 		return nil, err
 	}

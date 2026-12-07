@@ -175,6 +175,7 @@ var pkColumns = map[string][]string{
 	"invite_narrowed":      {"id"},
 	"invite_revocations":   {"id"},
 	"invite_renewals":      {"id"},
+	"task_notes":           {"id"},
 	"affiliations":         {"tenant", "sub", "organisation"},
 	"organisation_roles":   {"tenant", "organisation", "role"},
 	"invite_appointments":  {"id"},

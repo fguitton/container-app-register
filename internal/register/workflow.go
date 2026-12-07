@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Privasys/container-app-register/internal/auth"
 	"github.com/Privasys/container-app-register/internal/canon"
@@ -64,6 +65,9 @@ type Outcome struct {
 
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
+// MaxNote bounds a proposal's note, its body, in characters.
+const MaxNote = 2000
+
 // Propose starts a workflow. When the workflow permits automatic
 // approval and every condition holds, the proposal is decided under
 // policy in a second transaction rather than silently folded into the
@@ -76,6 +80,9 @@ func (r *Register) Propose(p *auth.Principal, workflowName string, req ProposeRe
 	}
 	if !p.CanOn(auth.PermPropose, workflowName) {
 		return nil, fmt.Errorf("%s may not propose %s", p.Acting, workflowName)
+	}
+	if utf8.RuneCountInString(req.Body) > MaxNote {
+		return nil, fmt.Errorf("a proposal's note is at most %d characters", MaxNote)
 	}
 	if !containsString(wf.ProposeRoles, p.Acting) {
 		return nil, fmt.Errorf("%s is not a proposing role for %s", p.Acting, workflowName)
@@ -177,7 +184,8 @@ func (r *Register) Propose(p *auth.Principal, workflowName string, req ProposeRe
 
 		w := newWriteCtx(p.Tenant, at)
 		w.by = p.Sub
-		payloadJSON, keyOps, err := r.sealProposal(tx, w, r.proposalPII(wf, class), taskID, req.Payload)
+		pii := r.proposalPII(wf, class)
+		payloadJSON, noteJSON, keyOps, err := r.sealProposal(tx, w, pii, taskID, req.Payload, req.Body)
 		if err != nil {
 			return err
 		}
@@ -204,10 +212,23 @@ func (r *Register) Propose(p *auth.Principal, workflowName string, req ProposeRe
 				"txid": model.TxIDPlaceholder,
 			},
 		})
+		body := req.Body
+		if noteJSON != nil {
+			ops = append(ops, model.WriteOp{
+				Table:  "task_notes",
+				Key:    map[string]any{"id": taskID},
+				Values: map[string]any{"note": model.Binary(noteJSON), "txid": model.TxIDPlaceholder},
+			})
+			if len(pii) > 0 {
+				// The note is sealed with the proposal: the ledger's
+				// message, which is never erased, does not repeat it.
+				body = "The filer's note is sealed with the proposal."
+			}
+		}
 		env := model.Envelope{
 			Kind: model.KindTaskPropose, Tenant: p.Tenant, Class: class.Name,
 			Author: principalAuthor(p), Timestamp: at,
-			Message: composeMessage(clip(summary, model.MaxSummary), req.Body),
+			Message: composeMessage(clip(summary, model.MaxSummary), body),
 			Refs:    append([]model.Ref{{Type: model.RefRelates, Target: taskID}}, req.Refs...),
 		}
 		if req.ObjectID != "" {
@@ -908,6 +929,9 @@ func (r *Register) taskByIDAs(tx *store.Tx, p *auth.Principal, id string) (*mode
 		return nil, err
 	}
 	if err := r.openProposal(tx, p, task, row.Bytes("payload")); err != nil {
+		return nil, err
+	}
+	if err := r.openNote(tx, p, task); err != nil {
 		return nil, err
 	}
 	return task, nil

@@ -138,6 +138,13 @@ keeps, and who first uploaded it in the tenant, by name for a role marked
 `history_actors`. A document uploaded before uploads were noted names no
 one.
 
+A proposal's `body`, on `POST /api/v1/workflows/{name}/propose` or on
+submitting a draft (`POST /api/v1/drafts/{id}/submit`), is the filer's
+note: at most 2,000 characters, kept on the proposal as `note` for its
+readers. For a class with personal fields it is sealed with the proposal,
+withheld as its payload is (from readers not cleared, and once decided),
+and the ledger's message says only that a note is sealed.
+
 A proposal names as `evidence` only a document its proposer may name: one they, or an organisation they belong to, uploaded (each upload is noted beside the document on the sealed volume, never in the ledger), or one already named by a proposal they read as a decider or party, or by an approved proposal whose record they read. Otherwise it is refused with `may not name document …: upload it first`, the same whether the document exists or not. A register that keeps no documents records digests as before.
 
 ### Work waiting for each role

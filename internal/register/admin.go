@@ -558,6 +558,9 @@ func (r *Register) Tasks(p *auth.Principal, state string, limit int) ([]*model.T
 			if err := r.openProposal(tx, p, task, row.Bytes("payload")); err != nil {
 				return err
 			}
+			if err := r.openNote(tx, p, task); err != nil {
+				return err
+			}
 			out = append(out, task)
 		}
 		return r.withProposerActors(tx, p, out...)

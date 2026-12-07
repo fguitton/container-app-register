@@ -344,6 +344,16 @@ var baseTables = []tableDDL{
 		)`,
 	},
 	{
+		// The filer's note with a proposal, in their own words: clear, or
+		// sealed under the proposal's key when its class is personal.
+		name: "task_notes",
+		ddl: `CREATE TABLE ` + "`task_notes`" + ` (
+			id VARCHAR(96) PRIMARY KEY,
+			note MEDIUMBLOB NOT NULL,
+			txid CHAR(64) NOT NULL
+		)`,
+	},
+	{
 		// The invitation an invitation renews: the same role, organisation
 		// and appointment, issued again by the same party.
 		name: "invite_renewals",
