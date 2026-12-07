@@ -394,6 +394,13 @@ paths:
         - { name: desc, in: query, schema: { type: boolean } }
         - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 500 } }
         - { name: offset, in: query, schema: { type: integer } }
+        - name: fields
+          in: query
+          description: >-
+            Personal (pii) fields to add to each record as `fields`, comma
+            separated, for a reader cleared for personal data; others get the
+            list without them. A field that is not personal is refused.
+          schema: { type: string }
       responses:
         "200": { description: OK }
         "403": { description: The acting role may not read this class }

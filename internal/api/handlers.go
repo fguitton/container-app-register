@@ -653,6 +653,13 @@ func (s *Server) listRecords(req *request) (any, error) {
 		Offset: intParam(req.r, "offset", 0),
 		Match:  matchParams(q),
 	}
+	for _, f := range q["fields"] {
+		for _, name := range strings.Split(f, ",") {
+			if name = strings.TrimSpace(name); name != "" {
+				filter.Fields = append(filter.Fields, name)
+			}
+		}
+	}
 	records, err := req.reg.ListObjects(req.p, filter)
 	if err != nil {
 		return nil, err

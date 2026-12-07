@@ -5,7 +5,9 @@ package register
 
 import (
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -37,17 +39,67 @@ type ListFilter struct {
 	Desc        bool
 	Limit       int
 	Offset      int
+	// Fields names personal fields to add to each record listed, for a
+	// reader cleared for personal data: what reading each record would
+	// show them. Another reader gets the list without them.
+	Fields []string
 }
 
 // ObjectSummary is a record's head, without its payload.
 type ObjectSummary struct {
 	model.Object
 	Projection map[string]any `json:"projection,omitempty"`
+	// Fields holds the personal fields the listing asked for and the
+	// reader may read.
+	Fields map[string]any `json:"fields,omitempty"`
 }
 
 // ListObjects returns the head of every record of a class matching the
-// filter.
+// filter, with the personal fields it asks for where the reader may read
+// them.
 func (r *Register) ListObjects(p *auth.Principal, f ListFilter) ([]ObjectSummary, error) {
+	out, err := r.listObjects(p, f)
+	if err != nil || len(f.Fields) == 0 {
+		return out, err
+	}
+	class := r.pk.Class(f.Class)
+	personal := map[string]bool{}
+	for _, name := range class.Compiled().PIIFields() {
+		personal[name] = true
+	}
+	for _, name := range f.Fields {
+		if !personal[name] {
+			return nil, fmt.Errorf("%s is not a personal field of %s", name, class.Name)
+		}
+	}
+	if !p.PII {
+		return out, nil
+	}
+	err = r.st.Do(func(tx *store.Tx) error {
+		for i := range out {
+			version, err := r.versionAt(tx, p, class, out[i].ID, out[i].HeadVersion)
+			if err != nil {
+				var pruned *PruneError
+				if errors.As(err, &pruned) {
+					continue
+				}
+				return err
+			}
+			for _, name := range f.Fields {
+				if v, ok := version.Payload[name]; ok && !slices.Contains(version.Redacted, name) {
+					if out[i].Fields == nil {
+						out[i].Fields = map[string]any{}
+					}
+					out[i].Fields[name] = v
+				}
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+func (r *Register) listObjects(p *auth.Principal, f ListFilter) ([]ObjectSummary, error) {
 	class := r.pk.Class(f.Class)
 	if class == nil {
 		return nil, fmt.Errorf("no class named %q", f.Class)
