@@ -78,6 +78,34 @@ The paged task list (RG11, `ListTaskPage`) should then name the filer as
 RG21 does (`withProposerActors`); it already shows non-deciders only their
 own and counterparty proposals, as RG10 expects.
 
+## The client's answers of 8 December 2026
+
+The specification drafter answered most of the open decisions on 8
+December (`answers-2026-12-08.md` in the DAR repository's spec). For this
+branch and the eight PRs opened from it (Privasys #11 to #18):
+
+- **No code changes.** Each answer either matches the default a commit
+  implements, or is the option it keeps in a pack setting: RG1 (members
+  read colleagues, D47; the office reads every organisation through
+  `organisation_members`, D3), RG4 (option A, the whole history, D28: the
+  `DEVIATION` below no longer is one), RG17 (the office names a new
+  administrator, D27), RG2 B (emails of organisations' members, D2), RG7
+  (decisions named, D34).
+- **RG5 (D8) is now an ask:** levels for every kind of organisation,
+  including the office and the council; administrator, read and write,
+  read only; set by each organisation's administrators.
+- **RG13 (D9) and RG14's blocking options are not wanted:** one approval
+  per decision; presence only as a notice (D15 = B), never a lock.
+- **RG3's manual reminder is wanted** (PK6 = A); no bounce tracking.
+- **New asks for a next batch:** RG24 (a record's appointment holders'
+  names and emails), RG25 (council members invited per data asset), RG26
+  (notices: a document provided, an application about to lapse, a Data
+  Enforcer leaving the approved list, a firm changing its people), RG27
+  (a draft section saved over a newer version is refused), RG28 (the
+  office keeps two administrators), and RG2's two-step expiry with 90
+  days.
+- **D10** (who withdraws an office invitation) is still open.
+
 ## Asks that stay questions (no code until the client decides)
 
 The defaults below ask for nothing from the register, so these are left as
